@@ -100,7 +100,7 @@ function telaBloqueio() {
    <h1 style="margin-top:28px">Cada sessão registrada, cada avanço visível.</h1><p>Agenda, prontuário, checklists e orientações à família da fono e da psicologia infantil, no tablet de cada profissional.</p></div>
    <div class="logo-hero">${LOGO()}</div>
    <p class="tiny" style="opacity:.7">${S.demo ? 'Versão de demonstração com pacientes fictícios. PIN de teste: 1234. Use o botão Sugestão para anotar o que falta.' : 'Os dados ficam salvos neste tablet.'}</p></section>
-  <section class="pick"><h2>Quem vai atender?</h2>
+  <section class="pick"><div class="row sp"><h2>Quem vai atender?</h2><a class="btn sm" href="fluxo.html">${icon('book')}Como o app funciona</a></div>
    <div class="profs">${S.profs.map(x => `<button class="prof ${UI.pinProf === x.id ? 'on' : ''}" data-a="pickProf" data-id="${x.id}"><span class="av" style="background:${esc(x.cor)}">${esc(ini(x.nome))}</span><span><b>${esc(x.nome)}</b><span class="small muted">${esc(AREAS[x.area].nome)}</span></span></button>`).join('')}</div>
    ${p ? `<div class="stack" style="align-items:center;margin-top:10px"><b>PIN de ${esc(primeiro(p.nome))}</b><div class="pin" id="pin">${[0, 1, 2, 3].map(i => `<i class="${UI.pin.length > i ? 'f' : ''}"></i>`).join('')}</div>
    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-a="pinKey" data-k="${n}">${n}</button>`).join('')}<button data-a="pinKey" data-k="c" aria-label="Apagar" style="font-size:16px">Apagar</button><button data-a="pinKey" data-k="0">0</button><span></span></div></div>` : '<p class="muted">Toque no seu nome para entrar.</p>'}
@@ -656,6 +656,7 @@ function vConfig() {
     <div class="stack">
      <div class="card"><h3>Cópia de segurança</h3><p class="small muted" style="margin-bottom:12px">Os dados ficam guardados neste tablet. Faça uma cópia toda semana e guarde em local seguro. A mesma cópia serve para levar os dados a outro tablet.</p>
       <div class="row"><button class="btn" data-a="exportar">${icon('down')}Baixar cópia</button><button class="btn" data-a="exportarCopiar">${icon('copy')}Copiar dados</button><label class="btn">${icon('up')}Restaurar cópia<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>
+     <div class="card"><h3>Guia do app</h3><p class="small muted" style="margin-bottom:12px">Fluxograma com o caminho de cada atendimento e o mapa de todas as telas.</p><a class="btn" href="fluxo.html">${icon('book')}Ver como o app funciona</a></div>
      <div class="card"><h3>Privacidade (LGPD)</h3><p class="small">Dados de saúde de crianças são dados sensíveis. Use PIN em cada profissional, mantenha o tablet com senha de tela, não compartilhe o aparelho fora da equipe e registre o consentimento dos responsáveis para o tratamento dos dados.</p></div>
      <div class="card"><h3>Dados de demonstração</h3><p class="small muted" style="margin-bottom:12px">${S.demo ? 'O app está com pacientes fictícios para apresentação.' : 'O app está com os dados da clínica.'}</p>
       <div class="row"><button class="btn" data-a="restaurarDemo">Recarregar demonstração</button><button class="btn danger" data-a="zerar">Começar do zero</button></div></div></div></div>`,
