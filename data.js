@@ -281,8 +281,12 @@ function gerarDemo() {
     r: { parto: pick(['Cesárea, 39 semanas, sem intercorrências.', 'Parto normal, 40 semanas, 3,2 kg.', 'Cesárea, 37 semanas, ficou 2 dias em observação.']), motor: pick(['Sentou aos 6 meses e andou com 1 ano e 1 mês.', 'Andou com 1 ano e 3 meses, sem atrasos relatados.']), linguagem: p === mig || p === gae ? 'Balbuciou pouco; primeiras palavras perto dos 2 anos e depois parou de falar algumas.' : pick(['Primeiras palavras com 1 ano e 2 meses; frases depois dos 3 anos.', 'Falou as primeiras palavras com 1 ano; família acha a fala "enrolada".']), sono: pick(['Dorme bem, das 21h às 7h.', 'Acorda à noite; ronca às vezes.', 'Dorme de boca aberta.']), alimentacao: p === gae ? 'Seletividade importante: aceita poucos alimentos, sempre da mesma marca.' : pick(['Mamou no peito até 1 ano. Come de tudo.', 'Usou chupeta até os 3 anos. Prefere alimentos pastosos.']), escola: p.serie ? `Está no ${p.serie}. ${pick(['Professora relata que participa pouco nas rodas.', 'Adaptação tranquila.', 'Escola pediu avaliação.'])}` : '', familia: pick(['Mora com os pais e um irmão mais velho.', 'Mora com a mãe e a avó. Tio teve atraso de fala.', 'Filha única; pai trabalha em outra cidade durante a semana.']), queixa: p.queixa, expectativas: pick(['Que consiga se comunicar melhor na escola.', 'Que fique mais tranquilo e independente.', 'Entender o que está acontecendo e saber como ajudar em casa.']) } }));
 
   // devolutivas: família conheceu avaliação e plano (Theo ainda não, para mostrar a etapa pendente)
-  const devolutivas = [mig, hel, dav, lau, ali, art, sof, gae].map(p => ({ id: id('d'), pac: p.id, prof: p.profs[0], data: ymd(addD(-76)), participantes: `${p.responsaveis[0].nome} e equipe`,
-    texto: `Apresentamos os resultados da avaliação e as metas do plano terapêutico.\n\nQueixa da família: ${p.queixa}`, acordo: pick(['2 sessões por semana. Família vai reforçar as orientações em casa e trazer o retorno da escola.', '1 sessão por semana e reavaliação em 3 meses. Mãe vai manter o caderno de rotina.']) }));
+  // conjunta quando o paciente tem fono e psico; a Laura só teve a da fono (falta a da psico)
+  const areaPr = pr => pr === 'pr3' ? 'psico' : 'fono';
+  const devolutivas = [mig, hel, dav, lau, ali, art, sof, gae].map(p => { const areas = [...new Set(p.profs.map(areaPr))], so = p === lau ? 'fono' : (areas.length > 1 ? 'multi' : areas[0]);
+    return { id: id('d'), pac: p.id, prof: p.profs[0], profs: so === 'multi' ? p.profs : p.profs.filter(x => areaPr(x) === so), area: so, data: ymd(addD(-76)), participantes: p.responsaveis[0].nome,
+      texto: pick(['A família perguntou quanto tempo dura o tratamento. Explicamos que depende da evolução e que a reavaliação mostra o caminho.', 'Mãe relatou alívio por entender as dificuldades. Tirou dúvidas sobre como ajudar em casa sem pressionar.', 'Pais perguntaram se a escola precisa saber. Combinamos de enviar um resumo para a professora.']),
+      acordo: pick(['2 sessões por semana. Família vai reforçar as orientações em casa e trazer o retorno da escola.', '1 sessão por semana e reavaliação em 3 meses. Mãe vai manter o caderno de rotina.']) }; });
 
   // planejamento da semana (alguns já feitos para aparecer no modo sessão)
   const seg = (() => { const d = new Date(d0); d.setDate(d.getDay() === 0 ? d.getDate() + 1 : d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); })();
@@ -301,7 +305,7 @@ function gerarDemo() {
     { id: id('f'), pac: mig.id, prof: 'pr3', data: ymd(addD(-12)), itens: ['o11', 'o14'], texto: '' },
     { id: id('f'), pac: dav.id, prof: 'pr2', data: ymd(addD(-7)), itens: ['o5'], texto: 'Figuras do /s/ estão na pasta do Davi.' }
   ];
-  return { v: 3, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, crit: { pct: 80, n: 3 }, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, anamneses, protExt, devolutivas, planos, demo: true };
+  return { v: 4, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, crit: { pct: 80, n: 3 }, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, anamneses, protExt, devolutivas, planos, demo: true };
 }
 
 function clonarModelo(m) {

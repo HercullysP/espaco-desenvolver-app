@@ -7,8 +7,8 @@ if (!S || !S.v) S = gerarDemo();
 if (S.clinica && S.clinica.nome === 'Clínica Crescer') S.clinica.nome = 'Clínica Espaço Desenvolver';
 // versão 2: anamnese, protocolos externos, devolutiva e planejamento semanal
 if ((S.v || 1) < 2) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 2; }
-// versão 3: tipo de ajuda, fatores do dia, fases e critério de aquisição
-if (S.v < 3) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 3; }
+// versões 3 e 4: tipo de ajuda, fases e critério; devolutiva por área ou conjunta
+if (S.v < 4) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 4; }
 ['anamneses', 'protExt', 'devolutivas', 'planos'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
 if (!S.clinica.crit) S.clinica.crit = { pct: 80, n: 3 };
 const LISTAS = ['agenda', 'sessoes', 'aplicacoes', 'metas', 'equipe', 'familia', 'anamneses', 'protExt', 'devolutivas', 'planos'];
@@ -234,7 +234,7 @@ function alertas() {
   for (const p of meus) {
     const mids = [...new Set(S.aplicacoes.filter(a => a.pac === p.id).map(a => a.modelo))];
     const prx = etapas(p).find(x => !x.ok);
-    if (prx && prx.k !== 'sessoes') out.push({ tipo: 'info', pid: p.id, txt: `<b>${esc(p.nome)}</b>: próximo passo é ${{ anamnese: 'a anamnese', avaliacao: 'a avaliação com protocolos', plano: 'montar o plano terapêutico', devolutiva: 'a devolutiva à família' }[prx.k]}`, sub: 'Abra a ficha para ver as etapas do acompanhamento.', ic: 'clip' });
+    if (prx && prx.k !== 'sessoes' && !(prx.k === 'devolutiva' && me().area !== 'multi' && !devPendentes(p).includes(me().area) && devFeitas(p).length)) out.push({ tipo: 'info', pid: p.id, txt: `<b>${esc(p.nome)}</b>: próximo passo é ${{ anamnese: 'a anamnese', avaliacao: 'a avaliação com protocolos', plano: 'montar o plano terapêutico', devolutiva: 'a devolutiva à família' }[prx.k]}`, sub: 'Abra a ficha para ver as etapas do acompanhamento.', ic: 'clip' });
     for (const mid of mids) {
       const m = modelo(mid); if (!m) continue;
       if (m.area !== 'multi' && m.area !== me().area) continue;
@@ -476,8 +476,9 @@ function tResumo(p) {
 /* ---- etapas do acompanhamento ---- */
 const ETAPAS = [['anamnese', 'Anamnese', 'Entrevista com a família'], ['avaliacao', 'Avaliação', 'Protocolos aplicados'], ['plano', 'Plano terapêutico', 'O que vai ser trabalhado'], ['devolutiva', 'Devolutiva', 'Família conhece o plano'], ['sessoes', 'Sessões', 'Terapia e evolução']];
 function etapas(p) {
-  const tem = { anamnese: S.anamneses.some(a => a.pac === p.id), avaliacao: S.aplicacoes.some(a => a.pac === p.id) || S.protExt.some(a => a.pac === p.id), plano: S.metas.some(g => g.pac === p.id), devolutiva: S.devolutivas.some(d => d.pac === p.id), sessoes: S.sessoes.some(x => x.pac === p.id) };
-  return ETAPAS.map(([k, t, d]) => ({ k, t, d, ok: tem[k] }));
+  const tem = { anamnese: S.anamneses.some(a => a.pac === p.id), avaliacao: S.aplicacoes.some(a => a.pac === p.id) || S.protExt.some(a => a.pac === p.id), plano: S.metas.some(g => g.pac === p.id), devolutiva: devFeitas(p).length > 0 && !devPendentes(p).length, sessoes: S.sessoes.some(x => x.pac === p.id) };
+  const pend = devPendentes(p), parcial = devFeitas(p).length && pend.length;
+  return ETAPAS.map(([k, t, d]) => ({ k, t, d: k === 'devolutiva' && parcial ? `Falta a devolutiva de ${pend.map(a => AREAS[a].curto.toLowerCase()).join(' e ')}` : d, ok: tem[k] }));
 }
 function jornadaHtml(p) {
   const e = etapas(p), prx = e.find(x => !x.ok);
@@ -534,26 +535,62 @@ function extSalvar(id) {
 }
 
 /* ---- devolutiva à família ---- */
-function devTexto(p) {
-  const aps = [...new Set(S.aplicacoes.filter(a => a.pac === p.id).map(a => a.modelo))].filter(modelo).map(mid => { const m = modelo(mid), l = apsDe(p.id, mid); return `${m.nome}: ${pctAp(l.at(-1), m)}% das habilidades observadas (${fmtDY(l.at(-1).data)})`; });
-  const ext = S.protExt.filter(x => x.pac === p.id).map(x => `${x.nome}: ${x.resultado}`);
-  const metas = S.metas.filter(g => g.pac === p.id && g.status === 'andamento').map(g => `${g.texto}${g.motivo ? ` — porque ${g.motivo.charAt(0).toLowerCase() + g.motivo.slice(1)}` : ''}`);
-  return `O que observamos na avaliação\n${[...aps, ...ext].map(x => '• ' + x).join('\n') || '• '}\n\nO que vamos trabalhar\n${metas.map(x => '• ' + x).join('\n') || '• '}`;
+// Devolutiva conjunta (multi) ou de uma área. Avaliação e metas são montadas na hora, sempre com os dados atuais.
+const devArea = x => x.area || 'multi';
+const daAreaDev = (area, a) => area === 'multi' || a === area || a === 'multi';
+const areasPac = p => [...new Set(p.profs.map(id => prof(id).area))];
+const devFeitas = p => S.devolutivas.filter(d => d.pac === p.id);
+// áreas do paciente que ainda não tiveram devolutiva (a conjunta cobre todas)
+const devPendentes = p => { const l = devFeitas(p); return l.some(d => devArea(d) === 'multi') ? [] : areasPac(p).filter(a => !l.some(d => devArea(d) === a)); };
+function devDados(p, area) {
+  const mids = [...new Set(S.aplicacoes.filter(a => a.pac === p.id).map(a => a.modelo))].filter(m => modelo(m) && daAreaDev(area, modelo(m).area));
+  const aval = [...mids.map(mid => { const m = modelo(mid), l = apsDe(p.id, mid); return `${m.nome}: ${pctAp(l.at(-1), m)}% das habilidades observadas (${fmtDY(l.at(-1).data)})`; }),
+    ...S.protExt.filter(x => x.pac === p.id && daAreaDev(area, prof(x.prof).area)).map(x => `${x.nome}: ${x.resultado}`)];
+  const metas = S.metas.filter(g => g.pac === p.id && g.status !== 'pausada' && daAreaDev(area, g.area)).sort((a, b) => (a.status === 'atingida') - (b.status === 'atingida'));
+  return { aval, metas };
+}
+const porque = g => g.motivo ? ` — porque ${g.motivo.charAt(0).toLowerCase() + g.motivo.slice(1)}` : '';
+function devVivoHtml(p, area) {
+  const { aval, metas } = devDados(p, area);
+  return `<div class="devvivo"><p class="tiny muted" style="margin-bottom:8px">Montado automaticamente com os dados atuais da ficha: muda sozinho quando um protocolo é aplicado ou uma meta é criada, alterada ou atingida.</p>
+   <h4>O que observamos na avaliação</h4>${aval.length ? `<ul>${aval.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="small muted">Nenhum protocolo registrado para esta área.</p>'}
+   <h4>O que vamos trabalhar</h4>${metas.length ? `<ul>${metas.map(g => `<li>${area === 'multi' ? areaTag(g.area) + ' ' : ''}${esc(g.texto)} ${faseTag(g)}${g.motivo ? `<span class="small muted" style="display:block">Por quê: ${esc(g.motivo)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="small muted">Nenhuma meta no plano desta área ainda. Crie as metas na aba Plano terapêutico.</p>'}</div>`;
+}
+function devTextoCompleto(x) {
+  const p = pac(x.pac), { aval, metas } = devDados(p, devArea(x));
+  const at = metas.filter(g => g.status === 'atingida'), and = metas.filter(g => g.status !== 'atingida');
+  return `Devolutiva ${devArea(x) === 'multi' ? 'da equipe (fono e psico)' : 'de ' + AREAS[devArea(x)].nome.toLowerCase()} — ${p.nome} — ${fmtDY(x.data)}${x.participantes ? `\nParticipantes: ${x.participantes}` : ''}
+\nO que observamos na avaliação\n${aval.map(v => '• ' + v).join('\n') || '• —'}
+\nO que vamos trabalhar\n${and.map(g => `• ${g.texto}${porque(g)}`).join('\n') || '• —'}${at.length ? `\n\nJá alcançado\n${at.map(g => '• ' + g.texto).join('\n')}` : ''}${x.texto ? `\n\nO que foi conversado\n${x.texto}` : ''}${x.acordo ? `\n\nCombinados\n${x.acordo}` : ''}\n\n${(x.profs || [x.prof]).map(id => prof(id).nome).join(' e ')} — ${S.clinica.nome}`;
 }
 function formDev(id, agId) {
-  const p = pac(UI.pid), x = id ? S.devolutivas.find(d => d.id === id) : { data: hoje(), participantes: p.responsaveis.map(r => r.nome).filter(Boolean).join(' e '), texto: devTexto(p), acordo: '' };
+  const p = pac(UI.pid), multi = areasPac(p).length > 1, pend = devPendentes(p);
+  const areaIni = me().area === 'multi' ? 'multi' : (multi && pend.length > 1 ? 'multi' : (pend.includes(me().area) || !multi ? me().area : 'multi'));
+  const x = id ? S.devolutivas.find(d => d.id === id) : { data: hoje(), participantes: p.responsaveis.map(r => r.nome).filter(Boolean).join(' e '), area: areaIni, texto: '', acordo: '', profs: [UI.me] };
+  const ar = devArea(x), profsP = [...new Set([...p.profs, ...(x.profs || [x.prof])])].map(prof);
   modal({
     titulo: `Devolutiva — ${p.nome}`, wide: true,
-    corpo: `<p class="small muted">Reunião em que a família conhece o resultado da avaliação e como será o tratamento. O texto já vem montado com os protocolos e as metas do plano; ajuste antes de salvar.</p>
-     <form class="form" id="fDev" style="margin-top:12px"><label class="f">Data<input type="date" name="data" value="${x.data}"></label><label class="f">Participantes<input type="text" name="participantes" value="${esc(x.participantes)}"></label>
-      <label class="f full">O que foi apresentado<textarea name="texto" style="min-height:230px">${esc(x.texto)}</textarea></label>
+    corpo: `<p class="small muted">Reunião em que a família conhece o resultado da avaliação e como será o tratamento.${multi ? ' Pode ser uma devolutiva conjunta (fono e psico juntas) ou uma de cada área.' : ''}</p>
+     <form class="form" id="fDev" style="margin-top:12px">
+      ${multi ? `<div class="f full"><span>Devolutiva de</span><div class="chips" id="devAr">${[['multi', 'Equipe (fono e psico juntas)'], ...areasPac(p).map(a => [a, `Só ${AREAS[a].curto.toLowerCase()}`])].map(([k, l]) => `<label class="chip ${ar === k ? 'on' : ''}"><input type="radio" name="area" value="${k}" ${ar === k ? 'checked' : ''} hidden>${l}${k !== 'multi' && !pend.includes(k) && !(id && ar === k) ? ' <span class="tiny muted">(já feita)</span>' : ''}</label>`).join('')}</div></div>` : `<input type="hidden" name="area" value="${ar}">`}
+      <label class="f">Data<input type="date" name="data" value="${x.data}"></label><label class="f">Família participante<input type="text" name="participantes" value="${esc(x.participantes)}"></label>
+      ${profsP.length > 1 ? `<div class="f full"><span>Profissionais na reunião</span><div class="chips">${profsP.map(pr => `<label class="chip ${(x.profs || [x.prof]).includes(pr.id) ? 'on' : ''}"><input type="checkbox" class="dpr" value="${pr.id}" ${(x.profs || [x.prof]).includes(pr.id) ? 'checked' : ''} hidden>${esc(pr.nome)}</label>`).join('')}</div></div>` : ''}
+      <div class="f full"><span>Apresentado à família</span><div id="devVivo">${devVivoHtml(p, ar)}</div></div>
+      <label class="f full">O que foi conversado <span class="h">dúvidas da família, explicações, observações</span><textarea name="texto" style="min-height:110px" placeholder="Ex.: a mãe perguntou sobre o tempo de tratamento; explicamos a frequência e como acompanhar pelo relatório">${esc(x.texto)}</textarea></label>
       <label class="f full">Combinados com a família<textarea name="acordo" placeholder="Ex.: 2 sessões por semana; família vai treinar as figuras em casa; reavaliação em 3 meses">${esc(x.acordo)}</textarea></label></form>`,
     rodape: `${id ? `<button class="btn danger" data-a="devDel" data-id="${id}" style="margin-right:auto">${icon('trash')}Excluir</button>` : ''}<button class="btn" data-a="mclose">Cancelar</button><button class="btn" data-a="devCopiar">${icon('copy')}Copiar</button><button class="btn pri" data-a="devSalvar" data-id="${id || ''}" data-ag="${agId || ''}">${icon('check')}Salvar</button>`
   });
+  document.querySelectorAll('#fDev label.chip').forEach(l => l.addEventListener('click', () => setTimeout(() => {
+    document.querySelectorAll('#fDev label.chip').forEach(c => c.classList.toggle('on', c.querySelector('input').checked));
+    $('#devVivo').innerHTML = devVivoHtml(p, form($('#fDev')).area || ar);
+  })));
+}
+function devDoForm() {
+  const f = form($('#fDev')), profs = [...document.querySelectorAll('.dpr:checked')].map(c => c.value);
+  return { data: f.data || hoje(), participantes: f.participantes.trim(), area: f.area || 'multi', profs: profs.length ? profs : [UI.me], texto: f.texto.trim(), acordo: f.acordo.trim() };
 }
 function devSalvar(id, agId) {
-  const f = form($('#fDev')); if (!f.texto.trim()) { toast('Escreva o que foi apresentado'); return; }
-  const d = { data: f.data || hoje(), participantes: f.participantes.trim(), texto: f.texto.trim(), acordo: f.acordo.trim() };
+  const d = devDoForm();
   if (id) Object.assign(S.devolutivas.find(x => x.id === id), d); else { S.devolutivas.push({ id: uid('d'), pac: UI.pid, prof: UI.me, ...d }); marcarRealizado(UI.pid, 'devolutiva', agId); }
   save(); fecharModal(); UI.tab = 'metas'; toast('Devolutiva registrada'); render();
 }
@@ -710,7 +747,8 @@ function tMetas(p) {
   const grupo = (st, tit) => { const x = l.filter(g => g.status === st); return x.length ? `<div class="card"><h3>${tit}</h3>${x.map(g => `<div class="goal"><div class="row sp"><span class="row" style="gap:8px">${areaTag(g.area)}<b>${esc(g.texto)}</b>${faseTag(g)}</span><span class="row"><b>${g.progresso}%</b><button class="btn sm icon" data-a="editMeta" data-id="${g.id}" aria-label="Editar meta">${icon('edit')}</button></span></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div>${origemTxt(g) || g.motivo ? `<p class="small" style="margin-top:6px"><b>Por quê:</b> ${esc([origemTxt(g), g.motivo].filter(Boolean).join(' — '))}</p>` : ''}${g.status === 'andamento' ? critHtml(g) : ''}<p class="small muted" style="margin-top:4px">${g.criterio ? `Critério de alcance: ${esc(g.criterio)} · ` : ''}Responsável: ${esc(prof(g.prof).nome)} · Prazo ${fmtDY(g.prazo)}</p></div>`).join('')}</div>` : ''; };
   const dv = S.devolutivas.filter(x => x.pac === p.id).sort(desc), pl = planoDe(p.id, UI.me), plS = planoSemana(p.id, UI.me);
   return `<div class="grid2" style="margin-bottom:18px"><div class="card"><div class="sec-h"><h3 style="margin:0">Devolutiva à família</h3><button class="btn sm ${dv.length ? '' : 'pri'}" data-a="devolutiva">${icon('msg')}${dv.length ? 'Nova devolutiva' : 'Registrar devolutiva'}</button></div>
-     ${dv.length ? `<div class="list">${dv.map(x => `<button class="li" data-a="verDev" data-id="${x.id}"><span class="b"><b>${fmtDY(x.data)} · ${esc(prof(x.prof).nome)}</b><span class="small muted">${esc((x.acordo || x.texto).slice(0, 120))}</span></span>${icon('right')}</button>`).join('')}</div>` : '<p class="small muted">Reunião em que a família conhece o resultado da avaliação e o plano. Ainda não registrada.</p>'}</div>
+     ${(() => { const pe = devPendentes(p); return dv.length && pe.length ? `<p class="crit" style="margin:0 0 8px">${icon('alert')}Falta a devolutiva de ${pe.map(a => AREAS[a].curto.toLowerCase()).join(' e ')}.</p>` : ''; })()}
+     ${dv.length ? `<div class="list">${dv.map(x => `<button class="li" data-a="verDev" data-id="${x.id}"><span class="b"><span class="row" style="gap:8px"><b>${fmtDY(x.data)}</b>${areaTag(devArea(x))}</span><span class="small muted">${esc((x.profs || [x.prof]).map(id => primeiro(prof(id).nome)).join(' e '))}${x.acordo ? ' · ' + esc(x.acordo.slice(0, 100)) : ''}</span></span>${icon('right')}</button>`).join('')}</div>` : `<p class="small muted">Reunião em que a família conhece o resultado da avaliação e o plano. Ainda não registrada.${areasPac(p).length > 1 ? ' Pode ser conjunta (fono e psico) ou uma de cada área.' : ''}</p>`}</div>
     <div class="card"><div class="sec-h"><h3 style="margin:0">Planejamento da semana</h3><button class="btn sm ${plS ? '' : 'pri'}" data-a="planejar" data-id="${p.id}">${icon('edit')}${plS ? 'Revisar' : 'Planejar semana'}</button></div>
      ${pl ? `<p class="small muted">${plS ? 'Esta semana' : `Último: semana de ${fmtDY(pl.semana)}`} · ${pl.metas.length} meta${pl.metas.length === 1 ? '' : 's'} em foco</p>${pl.texto ? `<p class="small" style="margin-top:6px;white-space:pre-wrap">${esc(pl.texto)}</p>` : ''}` : '<p class="small muted">Revise o que já foi feito e escolha o que trabalhar nas sessões desta semana.</p>'}</div></div>
    <div class="sec-h"><p class="muted small" style="max-width:66ch">Cada meta mostra de onde veio e em que fase está: linha de base → intervenção → manutenção → generalização → adquirido. Quando a criança cumpre o critério (${S.clinica.crit.pct}% sem ajuda em ${S.clinica.crit.n} sessões seguidas, ou o da meta), o app avisa para avançar de fase.</p><button class="btn pri" data-a="novaMeta">${icon('plus')}Nova meta</button></div>
@@ -992,11 +1030,12 @@ const A = {
   extDel: d => confirmar('Excluir este resultado de protocolo?', 'Excluir', () => { S.protExt = S.protExt.filter(x => x.id !== d.id); S.metas.forEach(g => { if (g.origem === 'ext:' + d.id) g.origem = ''; }); save(); render(); }),
   metaDe: d => formMeta(null, { origem: d.o, texto: d.t || '', motivo: d.t ? 'Dificuldade na avaliação: ' + d.t.charAt(0).toLowerCase() + d.t.slice(1) : '' }),
   devolutiva: () => formDev(null),
-  verDev: d => { const x = S.devolutivas.find(v => v.id === d.id); modal({ titulo: `Devolutiva de ${fmtDY(x.data)}`, wide: true, corpo: `<p class="small muted">${esc(prof(x.prof).nome)}${x.participantes ? ' · com ' + esc(x.participantes) : ''}</p><p style="white-space:pre-wrap;margin-top:12px">${esc(x.texto)}</p>${x.acordo ? `<div class="casa" style="margin-top:14px;padding:12px;border-radius:12px;background:var(--warn-soft)"><b>Combinados:</b> ${esc(x.acordo)}</div>` : ''}`, rodape: `<button class="btn" data-a="mclose">Fechar</button><button class="btn" data-a="devEdit" data-id="${x.id}">${icon('edit')}Editar</button>` }); },
+  verDev: d => { const x = S.devolutivas.find(v => v.id === d.id), p = pac(x.pac); modal({ titulo: `Devolutiva de ${fmtDY(x.data)}`, wide: true, corpo: `<p class="small muted"><span class="row" style="gap:8px">${areaTag(devArea(x))}${esc((x.profs || [x.prof]).map(id => prof(id).nome).join(' e '))}${x.participantes ? ' · com ' + esc(x.participantes) : ''}</span></p><div style="margin-top:12px">${devVivoHtml(p, devArea(x))}</div>${x.texto ? `<h4 style="margin:14px 0 4px">O que foi conversado</h4><p style="white-space:pre-wrap">${esc(x.texto)}</p>` : ''}${x.acordo ? `<div class="casa" style="margin-top:14px;padding:12px;border-radius:12px;background:var(--warn-soft)"><b>Combinados:</b> ${esc(x.acordo)}</div>` : ''}`, rodape: `<button class="btn" data-a="mclose">Fechar</button><button class="btn" data-a="devCopiarId" data-id="${x.id}">${icon('copy')}Copiar</button><button class="btn" data-a="devEdit" data-id="${x.id}">${icon('edit')}Editar</button>` }); },
   devEdit: d => formDev(d.id),
   devSalvar: d => devSalvar(d.id || null, d.ag || null),
   devDel: d => confirmar('Excluir esta devolutiva?', 'Excluir', () => { S.devolutivas = S.devolutivas.filter(x => x.id !== d.id); save(); render(); }),
-  devCopiar: () => { const f = form($('#fDev')), p = pac(UI.pid); copiar(`Devolutiva — ${p.nome} — ${fmtDY(f.data)}\n\n${f.texto}${f.acordo ? `\n\nCombinados\n${f.acordo}` : ''}\n\n${me().nome} — ${S.clinica.nome}`); },
+  devCopiar: () => copiar(devTextoCompleto({ ...devDoForm(), pac: UI.pid })),
+  devCopiarId: d => copiar(devTextoCompleto(S.devolutivas.find(v => v.id === d.id))),
   planejar: d => planejar(d.id),
   plSalvar: d => plSalvar(d.id),
   metaAtingida: d => { const g = S.metas.find(x => x.id === d.id); const tx = $('#plTx')?.value; g.status = 'atingida'; g.progresso = 100; save(); toast('Meta marcada como atingida'); planejar(d.p); if (tx != null) $('#plTx').value = tx; },
