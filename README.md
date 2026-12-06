@@ -6,7 +6,7 @@ Todos os pacientes são fictícios. O PIN de teste é **1234**.
 
 ## O que tem nesta versão
 
-- Entrada por profissional com PIN.
+- Entrada por profissional com PIN. Cada profissional pode pôr foto de perfil e trocar o próprio PIN (toque no seu nome, no topo da tela).
 - Tela Início com o próximo atendimento, a agenda do dia e alertas.
 - Agenda semanal com repetição e aviso de conflito.
 - Caminho de cada paciente: anamnese, avaliação com protocolos, plano terapêutico, devolutiva à família e sessões. A ficha mostra a etapa e o próximo passo.

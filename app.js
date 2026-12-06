@@ -115,7 +115,7 @@ const apsDe = (pid, mid) => S.aplicacoes.filter(a => a.pac === pid && a.modelo =
 const IC = {
   home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z', cal: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', users: 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
   clip: 'M9 3h6v4H9zM9 5H5v16h14V5h-4M8.5 13l2.5 2.5 4.5-5', sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
-  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', plus: 'M12 5v14M5 12h14', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4', play: 'M7 4.5v15l12-7.5z',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', camera: 'M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8', plus: 'M12 5v14M5 12h14', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4', play: 'M7 4.5v15l12-7.5z',
   check: 'M5 12.5l4.5 4.5L19 7.5', x: 'M6 6l12 12M18 6 6 18', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3.5 2', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6', msg: 'M4 5h16v11H9l-5 4z', target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M12 12.01V12',
   chart: 'M4 4v16h16M8 15l3.5-4 3 3L20 8', heart: 'M12 20s-7.5-4.5-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.5 12 20 12 20z', edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
@@ -191,7 +191,7 @@ function telaBloqueio() {
    <div class="logo-hero">${LOGO()}</div>
    <p class="tiny" style="opacity:.7">${S.demo ? 'Versão de demonstração com pacientes fictícios. PIN de teste: 1234. Use o botão Sugestão para anotar o que falta.' : 'Os dados ficam salvos neste tablet.'}</p></section>
   <section class="pick"><div class="row sp"><h2>Quem vai atender?</h2><a class="btn sm" href="fluxo.html">${icon('book')}Como o app funciona</a></div>
-   <div class="profs">${S.profs.map(x => `<button class="prof ${UI.pinProf === x.id ? 'on' : ''}" data-a="pickProf" data-id="${x.id}"><span class="av" style="background:${esc(x.cor)}">${esc(ini(x.nome))}</span><span><b>${esc(x.nome)}</b><span class="small muted">${esc(AREAS[x.area].nome)}</span></span></button>`).join('')}</div>
+   <div class="profs">${S.profs.map(x => `<button class="prof ${UI.pinProf === x.id ? 'on' : ''}" data-a="pickProf" data-id="${x.id}">${avProf(x)}<span><b>${esc(x.nome)}</b><span class="small muted">${esc(AREAS[x.area].nome)}</span></span></button>`).join('')}</div>
    ${p ? `<div class="stack" style="align-items:center;margin-top:10px"><b>PIN de ${esc(primeiro(p.nome))}</b><div class="pin" id="pin">${[0, 1, 2, 3].map(i => `<i class="${UI.pin.length > i ? 'f' : ''}"></i>`).join('')}</div>
    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-a="pinKey" data-k="${n}">${n}</button>`).join('')}<button data-a="pinKey" data-k="c" aria-label="Apagar" style="font-size:16px">Apagar</button><button data-a="pinKey" data-k="0">0</button><span></span></div></div>` : '<p class="muted">Toque no seu nome para entrar.</p>'}
   </section></div>`;
@@ -222,7 +222,7 @@ function render() {
   <div class="main"><header class="top"><div class="title">${r.titulo}</div>
    <button class="btn" data-a="sugestao" title="Anotar o que falta ou o que pode melhorar">${icon('msg')}<span class="hide-sm">Sugestão</span></button>
    <button class="btn pri" data-a="novoMenu">${icon('plus')}<span>Novo</span></button>
-   <button class="me" data-a="sair" title="Trocar de profissional / bloquear" style="cursor:pointer"><span class="av sm" style="background:${esc(m.cor)}">${esc(ini(m.nome))}</span><span class="tx"><b>${esc(primeiro(m.nome))}</b><span>${esc(AREAS[m.area].curto)}</span></span></button></header>
+   <button class="me" data-a="meuPerfil" title="Meu perfil: foto, PIN e bloquear" style="cursor:pointer">${avProf(m, 'sm')}<span class="tx"><b>${esc(primeiro(m.nome))}</b><span>${esc(AREAS[m.area].curto)}</span></span></button></header>
   <main class="content" id="view">${r.html}</main></div></div>`;
   r.depois && r.depois();
 }
@@ -329,7 +329,7 @@ function verAg(id) {
   modal({
     titulo: p?.nome || 'Agendamento',
     corpo: `<div class="stack"><div class="row"><span class="tag tipo">${TIPOS[tipoAg(a)]}</span>${stTag(a.status)}<span class="muted">${fmtD(a.data)} · ${a.hora}–${fromMin(toMin(a.hora) + a.dur)} · ${esc(a.sala)}</span></div>
-    <div class="row"><span class="av sm" style="background:${esc(pr.cor)}">${esc(ini(pr.nome))}</span><span>${esc(pr.nome)} · ${esc(AREAS[pr.area].nome)}</span></div>
+    <div class="row">${avProf(pr, 'sm')}<span>${esc(pr.nome)} · ${esc(AREAS[pr.area].nome)}</span></div>
     ${a.obs ? `<p class="disclaimer">${esc(a.obs)}</p>` : ''}
     <div><b class="small">Marcar como</b><div class="chips" style="margin-top:8px">${Object.keys(STATUS).map(s => `<button class="chip ${a.status === s ? 'on' : ''}" data-a="agStatus" data-id="${a.id}" data-s="${s}">${STATUS[s][0]}</button>`).join('')}</div></div>
     ${ses ? `<p class="disclaimer">Evolução registrada: ${esc(ses.texto.slice(0, 160))}${ses.texto.length > 160 ? '…' : ''}</p>` : ''}</div>`,
@@ -823,7 +823,7 @@ function novaOri() {
 function tEquipe(p) {
   const l = S.equipe.filter(e => e.pac === p.id).sort((a, b) => a.data < b.data ? -1 : 1);
   return `<div class="card"><h3>Discussão do caso</h3><p class="small muted" style="margin-bottom:8px">Recados entre fono e psico sobre este paciente: estratégias que funcionaram, combinados, relatos da família e da escola.</p>
-   ${l.length ? l.map(e => { const x = prof(e.prof); return `<div class="note"><span class="av sm" style="background:${esc(x.cor)}">${esc(ini(x.nome))}</span><div class="bub"><div class="row sp"><b class="small">${esc(x.nome)}</b><span class="tiny muted">${fmtD(e.data)}</span></div><p class="tx" style="white-space:pre-wrap">${esc(e.texto)}</p></div></div>`; }).join('') : '<div class="empty">Nenhum recado ainda.</div>'}
+   ${l.length ? l.map(e => { const x = prof(e.prof); return `<div class="note">${avProf(x, 'sm')}<div class="bub"><div class="row sp"><b class="small">${esc(x.nome)}</b><span class="tiny muted">${fmtD(e.data)}</span></div><p class="tx" style="white-space:pre-wrap">${esc(e.texto)}</p></div></div>`; }).join('') : '<div class="empty">Nenhum recado ainda.</div>'}
    <div class="row" style="margin-top:14px;align-items:flex-end;flex-wrap:nowrap"><textarea id="eqTx" placeholder="Escreva um recado para a equipe…" style="min-height:60px"></textarea><button class="btn pri" data-a="eqAdd">Enviar</button></div></div>`;
 }
 
@@ -961,11 +961,12 @@ function vConfig() {
   return {
     titulo: 'Ajustes',
     html: `<div class="grid2"><div class="stack">
+     <div class="card"><div class="sec-h"><div class="row">${avProf(prof(UI.me), 'lg')}<div><h3 style="margin:0">${esc(prof(UI.me).nome)}</h3><span class="small muted">${esc(AREAS[prof(UI.me).area].nome)}</span></div></div><button class="btn sm" data-a="meuPerfil">${icon('edit')}Foto e PIN</button></div></div>
      <div class="card"><h3>Clínica</h3><form class="form" id="fCli"><label class="f full">Nome da clínica<input type="text" name="nome" value="${esc(S.clinica.nome)}"></label>
       <label class="f">Reaplicar protocolos a cada<select name="reav">${[30, 60, 90, 120, 180].map(d => `<option value="${d}" ${+S.clinica.reavaliacaoDias === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
       <label class="f">Salas <span class="h">separadas por vírgula</span><input type="text" name="salas" value="${esc(S.clinica.salas.join(', '))}"></label>
       <label class="f full">Critério de aquisição padrão <span class="h">quando o app sugere avançar a meta de fase; cada meta pode ter o seu</span><span class="row" style="gap:8px;flex-wrap:nowrap"><select name="cp" aria-label="Porcentagem sem ajuda">${[60, 70, 75, 80, 85, 90, 100].map(v => `<option value="${v}" ${S.clinica.crit.pct === v ? 'selected' : ''}>${v}% sem ajuda</option>`).join('')}</select><span class="small">em</span><select name="cn" aria-label="Sessões seguidas">${[2, 3, 4, 5].map(v => `<option value="${v}" ${S.clinica.crit.n === v ? 'selected' : ''}>${v} sessões seguidas</option>`).join('')}</select></span></label></form><div class="row" style="margin-top:14px"><button class="btn pri" data-a="cliSalvar">${icon('check')}Salvar</button></div></div>
-     <div class="card"><div class="sec-h"><h3 style="margin:0">Profissionais</h3><button class="btn sm" data-a="profForm">${icon('plus')}Adicionar</button></div><div class="list">${S.profs.map(p => `<button class="li" data-a="profForm" data-id="${p.id}"><span class="av sm" style="background:${esc(p.cor)}">${esc(ini(p.nome))}</span><span class="b"><b>${esc(p.nome)}</b><span class="small muted">${esc(AREAS[p.area].nome)} · ${esc(p.registro)}</span></span>${icon('edit')}</button>`).join('')}</div></div></div>
+     <div class="card"><div class="sec-h"><h3 style="margin:0">Profissionais</h3><button class="btn sm" data-a="profForm">${icon('plus')}Adicionar</button></div><div class="list">${S.profs.map(p => `<button class="li" data-a="profForm" data-id="${p.id}">${avProf(p, 'sm')}<span class="b"><b>${esc(p.nome)}</b><span class="small muted">${esc(AREAS[p.area].nome)} · ${esc(p.registro)}</span></span>${icon('edit')}</button>`).join('')}</div></div></div>
     <div class="stack">
      <div class="card"><h3>Cópia de segurança</h3><p class="small muted" style="margin-bottom:12px">Os dados ficam guardados neste tablet. Faça uma cópia toda semana e guarde em local seguro. A mesma cópia serve para levar os dados a outro tablet.</p>
       <div class="row"><button class="btn" data-a="exportar">${icon('down')}Baixar cópia</button><button class="btn" data-a="exportarCopiar">${icon('copy')}Copiar dados</button><label class="btn">${icon('up')}Restaurar cópia<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>
@@ -976,15 +977,45 @@ function vConfig() {
     depois: () => { $('#imp').addEventListener('change', importar); }
   };
 }
+function avProf(p, cls = '') { return p.foto ? `<span class="av ${cls} foto" style="background:${esc(p.cor)}"><img src="${esc(p.foto)}" alt=""></span>` : `<span class="av ${cls}" style="background:${esc(p.cor)}">${esc(ini(p.nome))}</span>`; }
+function fotoCampo(p) {
+  const f = UI.fotoTmp === undefined ? p.foto : UI.fotoTmp;
+  return `<div class="fotoc" id="fotoC">${avProf({ ...p, foto: f, nome: p.nome || '?' }, 'xl')}<div class="stack" style="gap:8px"><b>Foto de perfil</b><span class="small muted">Aparece na tela de entrada, no topo e nos recados.</span><div class="row"><label class="btn sm">${icon('camera')}${f ? 'Trocar foto' : 'Escolher foto'}<input type="file" accept="image/*" id="fotoIn" hidden></label>${f ? `<button type="button" class="btn sm ghost danger" data-a="fotoTirar">Remover</button>` : ''}</div></div></div>`;
+}
+function fotoRedraw(p) { const c = $('#fotoC'); if (c) c.outerHTML = fotoCampo(p); }
+function fotoLer(file, cb) {
+  const fr = new FileReader();
+  fr.onload = () => { const im = new Image(); im.onload = () => { const t = 256, c = document.createElement('canvas'); c.width = c.height = t; const k = Math.min(im.width, im.height), g = c.getContext('2d'); g.drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 0, 0, t, t); cb(c.toDataURL('image/jpeg', .82)); }; im.onerror = () => toast('Não foi possível abrir essa imagem'); im.src = fr.result; };
+  fr.readAsDataURL(file);
+}
+document.addEventListener('change', e => {
+  if (e.target.id !== 'fotoIn' || !e.target.files[0]) return;
+  const ref = UI.fotoRef; fotoLer(e.target.files[0], url => { UI.fotoTmp = url; fotoRedraw(ref); });
+});
+function meuPerfil() {
+  const p = prof(UI.me); UI.fotoTmp = undefined; UI.fotoRef = p;
+  modal({
+    titulo: 'Meu perfil',
+    corpo: `${fotoCampo(p)}
+     <p class="small muted" style="margin:14px 0 4px">${esc(p.nome)} · ${esc(AREAS[p.area].nome)}${p.registro ? ' · ' + esc(p.registro) : ''}</p>
+     <h3 style="margin:18px 0 4px">Trocar PIN</h3><p class="small muted" style="margin-bottom:10px">Deixe em branco se não quiser trocar.</p>
+     <form class="form" id="fMeu" autocomplete="off"><label class="f full">PIN atual<input type="password" name="atual" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+     <label class="f">Novo PIN<input type="password" name="novo" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>
+     <label class="f">Repita o novo PIN<input type="password" name="novo2" inputmode="numeric" maxlength="4" autocomplete="new-password"></label></form>
+     <p id="meuWarn" class="small" style="color:var(--bad);margin-top:10px"></p>`,
+    rodape: `<button class="btn" data-a="sair" style="margin-right:auto">${icon('lock')}Bloquear</button><button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="meuSalvar">${icon('check')}Salvar</button>`
+  });
+}
 function profForm(id) {
   const p = id ? prof(id) : { nome: '', area: 'fono', registro: '', cor: PAL[S.profs.length % PAL.length], pin: '' };
+  UI.fotoTmp = undefined; UI.fotoRef = p;
   modal({
     titulo: id ? 'Editar profissional' : 'Novo profissional',
-    corpo: `<form class="form" id="fProf"><label class="f full">Nome<input type="text" name="nome" value="${esc(p.nome)}" required></label>
+    corpo: `${fotoCampo(p)}<form class="form" id="fProf" style="margin-top:16px"><label class="f full">Nome<input type="text" name="nome" value="${esc(p.nome)}" required></label>
      <label class="f">Área<select name="area"><option value="fono" ${p.area === 'fono' ? 'selected' : ''}>Fonoaudiologia</option><option value="psico" ${p.area === 'psico' ? 'selected' : ''}>Psicologia</option></select></label>
      <label class="f">Registro<input type="text" name="registro" value="${esc(p.registro)}" placeholder="CRFa ou CRP"></label>
      <label class="f">Cor na agenda<input type="color" name="cor" value="${esc(p.cor)}" style="min-height:46px;width:100%"></label>
-     <label class="f">PIN de 4 números<input type="password" name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" value="" placeholder="${id ? 'Deixe em branco para manter' : '4 números'}"></label></form><p id="prWarn" class="small" style="color:var(--bad);margin-top:10px"></p>`,
+     <label class="f">PIN de 4 números<input type="password" name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" value="" placeholder="${id ? 'Deixe em branco para manter' : '4 números'}"></label></form>${id && id !== UI.me ? '<p class="small muted" style="margin-top:10px">Use o PIN aqui só se a pessoa esqueceu o dela. Para trocar o próprio PIN, cada profissional toca no seu nome, no topo da tela.</p>' : ''}<p id="prWarn" class="small" style="color:var(--bad);margin-top:10px"></p>`,
     rodape: `${id && S.profs.length > 1 ? `<button class="btn danger" data-a="profDel" data-id="${id}" style="margin-right:auto">${icon('trash')}Remover</button>` : ''}<button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="profSalvar" data-id="${id || ''}">${icon('check')}Salvar</button>`
   });
 }
@@ -1044,7 +1075,7 @@ const A = {
   sugDel: d => { S.sugestoes.splice(+d.i, 1); save(); sugestaoModal(); },
   sugCopiar: () => copiar(relSug()),
   nav: d => { UI.view = d.v; fecharModal(); render(); window.scrollTo(0, 0); },
-  sair: () => { UI.me = null; UI.pinProf = null; UI.pin = ''; try { sessionStorage.removeItem('crescer.me'); } catch (e) {} render(); },
+  sair: () => { fecharModal(); UI.me = null; UI.pinProf = null; UI.pin = ''; try { sessionStorage.removeItem('crescer.me'); } catch (e) {} render(); },
   pickProf: d => { UI.pinProf = d.id; UI.pin = ''; render(); },
   pinKey: d => {
     if (d.k === 'c') UI.pin = UI.pin.slice(0, -1); else if (UI.pin.length < 4) UI.pin += d.k;
@@ -1121,11 +1152,25 @@ const A = {
   modDel: d => confirmar('Excluir este protocolo?', 'Excluir', () => { S.modelos = S.modelos.filter(m => m.id !== d.m); save(); render(); }),
   cliSalvar: () => { const f = form($('#fCli')); S.clinica.nome = f.nome.trim() || S.clinica.nome; S.clinica.reavaliacaoDias = +f.reav; S.clinica.salas = f.salas.split(',').map(s => s.trim()).filter(Boolean); if (!S.clinica.salas.length) S.clinica.salas = ['Sala 1']; S.clinica.crit = { pct: +f.cp || 80, n: +f.cn || 3 }; save(); toast('Ajustes salvos'); render(); },
   profForm: d => profForm(d.id),
+  meuPerfil: () => meuPerfil(),
+  fotoTirar: () => { UI.fotoTmp = null; fotoRedraw(UI.fotoRef); },
+  meuSalvar: () => {
+    const p = prof(UI.me), f = form($('#fMeu')), w = $('#meuWarn');
+    if (f.atual || f.novo || f.novo2) {
+      if (f.atual !== p.pin) { w.textContent = 'O PIN atual não confere.'; return; }
+      if (!/^\d{4}$/.test(f.novo)) { w.textContent = 'O novo PIN precisa ter 4 números.'; return; }
+      if (f.novo !== f.novo2) { w.textContent = 'Os dois campos do novo PIN estão diferentes.'; return; }
+      p.pin = f.novo;
+    }
+    if (UI.fotoTmp !== undefined) p.foto = UI.fotoTmp || null;
+    save(); fecharModal(); toast(f.novo ? 'PIN trocado' : 'Perfil salvo'); render();
+  },
   profSalvar: d => {
     const f = form($('#fProf')); if (!f.nome.trim()) { $('#prWarn').textContent = 'Informe o nome.'; return; }
     if ((!d.id || f.pin) && !/^\d{4}$/.test(f.pin)) { $('#prWarn').textContent = 'O PIN precisa ter 4 números.'; return; }
     const x = { nome: f.nome.trim(), area: f.area, registro: f.registro, cor: f.cor };
     if (f.pin) x.pin = f.pin;
+    if (UI.fotoTmp !== undefined) x.foto = UI.fotoTmp || null;
     if (d.id) Object.assign(prof(d.id), x); else S.profs.push({ id: uid('pr'), ...x });
     save(); fecharModal(); toast('Profissional salvo'); render();
   },
