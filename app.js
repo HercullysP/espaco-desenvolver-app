@@ -5,6 +5,10 @@ let S = null;
 try { const t = localStorage.getItem(KEY); if (t) S = JSON.parse(t); } catch (e) { S = null; }
 if (!S || !S.v) S = gerarDemo();
 if (S.clinica && S.clinica.nome === 'Clínica Crescer') S.clinica.nome = 'Clínica Espaço Desenvolver';
+// versão 2: anamnese, protocolos externos, devolutiva e planejamento semanal
+if ((S.v || 1) < 2) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 2; }
+['anamneses', 'protExt', 'devolutivas', 'planos'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+const LISTAS = ['agenda', 'sessoes', 'aplicacoes', 'metas', 'equipe', 'familia', 'anamneses', 'protExt', 'devolutivas', 'planos'];
 let avisouSave = false;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (!avisouSave && typeof document !== 'undefined' && document.body) { avisouSave = true; setTimeout(() => toast('Este navegador não permite salvar: as alterações valem só até fechar a página'), 500); } } };
 save();
@@ -55,6 +59,26 @@ const STATUS = { agendado: ['Agendado', ''], confirmado: ['Confirmado', 'fono'],
 const stTag = s => `<span class="tag ${STATUS[s][1]}">${STATUS[s][0]}</span>`;
 const itensDe = m => m.grupos.flatMap(g => g.itens);
 const pctAp = (ap, m) => { const it = itensDe(m); if (!it.length) return 0; let s = 0; it.forEach(i => s += ap.resp[i.id] || 0); return Math.round(s / (it.length * 3) * 100); };
+const tipoAg = a => a.tipo || 'sessao';
+const desc = (a, b) => a.data < b.data ? 1 : -1;
+const anaDe = pid => S.anamneses.filter(x => x.pac === pid).sort(desc)[0];
+// no domingo, o planejamento já é da semana que começa amanhã
+const semanaAtual = () => { const t = hoje(); return pd(t).getDay() === 0 ? addDays(t, 1) : mondayOf(t); };
+const planoDe = (pid, pr) => S.planos.filter(x => x.pac === pid && x.prof === pr).sort((a, b) => a.semana < b.semana ? 1 : -1)[0];
+const planoSemana = (pid, pr) => { const x = planoDe(pid, pr); return x && x.semana === semanaAtual() ? x : null; };
+function origemTxt(g) {
+  const o = g.origem || ''; if (!o) return '';
+  if (o === 'anamnese') return 'Anamnese';
+  if (o === 'clinica') return 'Observação clínica';
+  if (o.startsWith('ext:')) { const x = S.protExt.find(e => 'ext:' + e.id === o); return x ? x.nome : 'Protocolo'; }
+  return modelo(o)?.nome || '';
+}
+function marcarRealizado(pid, tipo, agId) {
+  const a = agId ? S.agenda.find(x => x.id === agId) : S.agenda.find(x => x.pac === pid && x.prof === UI.me && tipoAg(x) === tipo && x.data === hoje() && ['agendado', 'confirmado'].includes(x.status));
+  if (a && a.data <= hoje()) a.status = 'realizado';
+}
+const ACAO_AG = { sessao: ['Iniciar sessão', 'sessao', 'play'], anamnese: ['Preencher anamnese', 'agAnamnese', 'edit'], avaliacao: ['Aplicar protocolo', 'agAvaliar', 'clip'], devolutiva: ['Registrar devolutiva', 'agDevolutiva', 'msg'] };
+const tipoTag = a => tipoAg(a) === 'sessao' ? '' : `<span class="tag tipo">${TIPOS[tipoAg(a)]}</span>`;
 const apsDe = (pid, mid) => S.aplicacoes.filter(a => a.pac === pid && a.modelo === mid).sort((a, b) => a.data < b.data ? -1 : 1);
 
 const IC = {
@@ -97,7 +121,7 @@ function telaBloqueio() {
   const p = UI.pinProf ? prof(UI.pinProf) : null;
   document.getElementById('root').innerHTML = `<div class="lock">
   <section class="hero"><div><div class="row" style="gap:12px"><div class="logo" style="margin:0"><div class="mark">${LOGO()}</div></div><b style="font-size:18px">${esc(S.clinica.nome)}</b></div>
-   <h1 style="margin-top:28px">Cada sessão registrada, cada avanço visível.</h1><p>Agenda, prontuário, checklists e orientações à família da fono e da psicologia infantil, no tablet de cada profissional.</p></div>
+   <h1 style="margin-top:28px">Cada sessão registrada, cada avanço visível.</h1><p>Agenda, anamnese, protocolos, plano terapêutico e orientações à família da fono e da psicologia infantil, no tablet de cada profissional.</p></div>
    <div class="logo-hero">${LOGO()}</div>
    <p class="tiny" style="opacity:.7">${S.demo ? 'Versão de demonstração com pacientes fictícios. PIN de teste: 1234. Use o botão Sugestão para anotar o que falta.' : 'Os dados ficam salvos neste tablet.'}</p></section>
   <section class="pick"><div class="row sp"><h2>Quem vai atender?</h2><a class="btn sm" href="fluxo.html">${icon('book')}Como o app funciona</a></div>
@@ -119,7 +143,7 @@ function arteBloqueio() {
 }
 
 /* ================= casca ================= */
-const NAV = [['inicio', 'Início', 'home'], ['agenda', 'Agenda', 'cal'], ['pacientes', 'Pacientes', 'users'], ['modelos', 'Checklists', 'clip'], ['config', 'Ajustes', 'sliders']];
+const NAV = [['inicio', 'Início', 'home'], ['agenda', 'Agenda', 'cal'], ['pacientes', 'Pacientes', 'users'], ['modelos', 'Protocolos', 'clip'], ['config', 'Ajustes', 'sliders']];
 function render() {
   if (!UI.me) return telaBloqueio();
   const m = me();
@@ -143,12 +167,13 @@ function alertas() {
   const meus = S.pacientes.filter(p => p.status === 'ativo' && p.profs.includes(UI.me));
   for (const p of meus) {
     const mids = [...new Set(S.aplicacoes.filter(a => a.pac === p.id).map(a => a.modelo))];
-    if (!mids.length) out.push({ tipo: 'info', pid: p.id, txt: `<b>${esc(p.nome)}</b>: ainda sem checklist inicial`, sub: 'Aplicar um checklist cria a linha de base do acompanhamento.' });
+    const prx = etapas(p).find(x => !x.ok);
+    if (prx && prx.k !== 'sessoes') out.push({ tipo: 'info', pid: p.id, txt: `<b>${esc(p.nome)}</b>: próximo passo é ${{ anamnese: 'a anamnese', avaliacao: 'a avaliação com protocolos', plano: 'montar o plano terapêutico', devolutiva: 'a devolutiva à família' }[prx.k]}`, sub: 'Abra a ficha para ver as etapas do acompanhamento.', ic: 'clip' });
     for (const mid of mids) {
       const m = modelo(mid); if (!m) continue;
       if (m.area !== 'multi' && m.area !== me().area) continue;
       const ult = apsDe(p.id, mid).at(-1); const d = diffDays(ult.data, t);
-      if (d > dias) out.push({ tipo: 'warn', pid: p.id, txt: `<b>${esc(p.nome)}</b>: reaplicar "${esc(m.nome)}"`, sub: `Última aplicação há ${d} dias (intervalo da clínica: ${dias}).` });
+      if (d > dias) out.push({ tipo: 'warn', pid: p.id, txt: `<b>${esc(p.nome)}</b>: reaplicar o protocolo "${esc(m.nome)}"`, sub: `Última aplicação há ${d} dias (intervalo da clínica: ${dias}).` });
     }
     const passados = S.agenda.filter(a => a.pac === p.id && a.data < t && a.status !== 'cancelado').sort((a, b) => a.data < b.data ? 1 : -1);
     if (passados.length >= 2 && passados[0].status === 'falta' && passados[1].status === 'falta') out.push({ tipo: 'bad', pid: p.id, txt: `<b>${esc(p.nome)}</b>: 2 faltas seguidas`, sub: `Vale contatar ${esc(p.responsaveis[0]?.nome || 'o responsável')}.` });
@@ -157,7 +182,7 @@ function alertas() {
   }
   const lim = addDays(t, -21);
   for (const a of S.agenda.filter(a => a.prof === UI.me && a.data >= lim && (a.data < t || (a.data === t && toMin(a.hora) + a.dur < nowMin())))) {
-    if (a.status === 'realizado' && !S.sessoes.some(s => s.ag === a.id)) out.push({ tipo: 'warn', ag: a.id, txt: `Evolução não registrada: <b>${esc(pac(a.pac)?.nome)}</b>`, sub: `${fmtD(a.data)}, ${a.hora}` });
+    if (a.status === 'realizado' && tipoAg(a) === 'sessao' && !S.sessoes.some(s => s.ag === a.id)) out.push({ tipo: 'warn', ag: a.id, txt: `Evolução não registrada: <b>${esc(pac(a.pac)?.nome)}</b>`, sub: `${fmtD(a.data)}, ${a.hora}` });
     if (a.status === 'agendado' || a.status === 'confirmado') out.push({ tipo: 'warn', ag: a.id, txt: `Atualize o status: <b>${esc(pac(a.pac)?.nome)}</b>`, sub: `${fmtD(a.data)}, ${a.hora} — realizado ou falta?` });
   }
   const ordem = { bad: 0, warn: 1, info: 2 };
@@ -177,16 +202,17 @@ function vInicio() {
   const semana = S.agenda.filter(a => a.prof === UI.me && a.data >= ws && a.data <= we && a.status !== 'cancelado').length;
   const ult30 = S.agenda.filter(a => a.prof === UI.me && a.data >= addDays(t, -30) && a.data < t);
   const real = ult30.filter(a => a.status === 'realizado').length, falt = ult30.filter(a => a.status === 'falta').length;
-  const meus = S.pacientes.filter(p => p.status === 'ativo' && p.profs.includes(UI.me)).length;
+  const meusL = S.pacientes.filter(p => p.status === 'ativo' && p.profs.includes(UI.me)), meus = meusL.length;
+  const plTot = meusL.length, semPlano = meusL.filter(p => !planoSemana(p.id, UI.me));
   let nxHtml = '<div class="empty">Nenhum atendimento futuro na sua agenda.</div>';
   if (nx) {
     const p = pac(nx.pac); const metas = S.metas.filter(g => g.pac === p.id && g.status === 'andamento' && (g.area === m.area || g.area === 'multi')).slice(0, 3);
     const ult = S.sessoes.filter(s => s.pac === p.id).sort((a, b) => a.data < b.data ? 1 : -1)[0];
     nxHtml = `<section class="next" aria-label="Próximo atendimento"><div><div class="when">${nx.hora}<small>${nx.data === t ? 'hoje' : fmtD(nx.data)} · ${esc(nx.sala)}</small></div></div>
-     <div><span class="tiny" style="opacity:.75;font-weight:800">PRÓXIMO ATENDIMENTO</span><h2>${esc(p.nome)}</h2><p class="meta">${idade(p.nasc)} · ${esc(p.diagnostico)}</p>
+     <div><span class="tiny" style="opacity:.75;font-weight:800">PRÓXIMO ATENDIMENTO${tipoAg(nx) !== 'sessao' ? ' · ' + TIPOS[tipoAg(nx)].toUpperCase() : ''}</span><h2>${esc(p.nome)}</h2><p class="meta">${idade(p.nasc)} · ${esc(p.diagnostico)}</p>
      ${ult ? `<p class="small" style="opacity:.8;margin-top:8px">Última sessão (${fmtD(ult.data)}, ${esc(primeiro(prof(ult.prof).nome))}): ${esc(ult.texto.slice(0, 140))}${ult.texto.length > 140 ? '…' : ''}</p>` : ''}
      ${metas.length ? `<div class="goals">${metas.map(g => `<div><div class="row sp small"><span>${esc(g.texto)}</span><b>${g.progresso}%</b></div><div class="bar"><i style="width:${g.progresso}%"></i></div></div>`).join('')}</div>` : ''}
-     <div class="acts"><button class="btn acc" data-a="sessao" data-ag="${nx.id}">${icon('play')}Iniciar sessão</button><button class="btn" data-a="abrirPac" data-id="${p.id}">Abrir ficha</button></div></div></section>`;
+     <div class="acts">${ACAO_AG[tipoAg(nx)] ? `<button class="btn acc" data-a="${ACAO_AG[tipoAg(nx)][1]}" data-ag="${nx.id}">${icon(ACAO_AG[tipoAg(nx)][2])}${ACAO_AG[tipoAg(nx)][0]}</button>` : ''}<button class="btn" data-a="abrirPac" data-id="${p.id}">Abrir ficha</button></div></div></section>`;
   }
   return {
     titulo: 'Início',
@@ -194,7 +220,8 @@ function vInicio() {
     <div class="grid2"><div>${nxHtml}
      <div class="stats"><div class="stat"><b>${meus}</b><span>pacientes ativos</span></div><div class="stat"><b>${semana}</b><span>atendimentos na semana</span></div><div class="stat"><b>${real + falt ? Math.round(real / (real + falt) * 100) + '%' : '—'}</b><span>presença em 30 dias</span></div></div>
      <div class="card"><div class="sec-h"><h3 style="margin:0">Hoje</h3><button class="btn sm" data-a="nav" data-v="agenda">Ver agenda</button></div>
-      ${hojeAg.length ? `<div class="tl">${hojeAg.map(a => { const p = pac(a.pac); const passou = toMin(a.hora) + a.dur < nowMin(); return `<div class="it ${passou ? 'past' : ''}" data-a="verAg" data-id="${a.id}" role="button" tabindex="0"><span class="h">${a.hora}</span><span><b>${esc(p?.nome)}</b><span class="small muted" style="display:block">${idade(p?.nasc, 1)} · ${esc(a.sala)} · ${a.dur} min</span></span>${stTag(a.status)}</div>`; }).join('')}</div>` : '<div class="empty">Sem atendimentos hoje.</div>'}</div></div>
+      ${hojeAg.length ? `<div class="tl">${hojeAg.map(a => { const p = pac(a.pac); const passou = toMin(a.hora) + a.dur < nowMin(); return `<div class="it ${passou ? 'past' : ''}" data-a="verAg" data-id="${a.id}" role="button" tabindex="0"><span class="h">${a.hora}</span><span><b>${esc(p?.nome)}</b><span class="small muted" style="display:block">${idade(p?.nasc, 1)} · ${esc(a.sala)} · ${a.dur} min</span></span>${tipoTag(a)}${stTag(a.status)}</div>`; }).join('')}</div>` : '<div class="empty">Sem atendimentos hoje.</div>'}</div></div>
+     <div class="card"><div class="sec-h"><h3 style="margin:0">Planejamento da semana</h3><span class="small muted">${plTot - semPlano.length} de ${plTot} planejados</span></div><p class="small muted" style="margin-bottom:10px">Revise o que já foi feito e escolha o que vai aplicar com cada paciente nesta semana.</p>${semPlano.length ? `<div class="chips">${semPlano.map(p => `<button class="chip" data-a="planejar" data-id="${p.id}">${icon('edit')}${esc(p.nome)}</button>`).join('')}</div>` : '<div class="empty">Todos os pacientes já estão planejados.</div>'}</div>
      <div class="card"><h3>Atenção</h3><div class="stack">${al.length ? al.slice(0, 12).map(x => `<button class="alert ${x.tipo}" data-a="${x.ag ? 'verAg' : 'abrirPac'}" data-id="${x.ag || x.pid}">${icon(x.ic || (x.tipo === 'info' ? 'clip' : 'alert'))}<span><span style="display:block">${x.txt}</span><span class="small muted">${esc(x.sub)}</span></span></button>`).join('') : '<div class="empty">Tudo em dia.</div>'}</div></div></div>`
   };
 }
@@ -211,14 +238,14 @@ function vAgenda() {
   const ag = agFiltrada().filter(a => a.data >= dias[0] && a.data <= dias[5]);
   const d1 = pd(dias[0]), d6 = pd(dias[5]);
   const range = `${d1.getDate()} ${MS[d1.getMonth()]} – ${d6.getDate()} ${MS[d6.getMonth()]} ${d6.getFullYear()}`;
-  const ev = a => { const p = pac(a.pac), pr = prof(a.prof), top = (toMin(a.hora) - H0 * 60) / 60 * HH, hgt = a.dur / 60 * HH - 3; return `<button class="ev ${a.status}" style="--c:${esc(pr.cor)};top:${top}px;height:${hgt}px" data-a="verAg" data-id="${a.id}"><b>${esc(p?.nome || '?')}</b>${a.hora} · ${esc(primeiro(pr.nome))}</button>`; };
+  const ev = a => { const p = pac(a.pac), pr = prof(a.prof), top = (toMin(a.hora) - H0 * 60) / 60 * HH, hgt = a.dur / 60 * HH - 3; return `<button class="ev ${a.status}" style="--c:${esc(pr.cor)};top:${top}px;height:${hgt}px" data-a="verAg" data-id="${a.id}"><b>${esc(p?.nome || '?')}</b>${tipoAg(a) !== 'sessao' ? TIPOS[tipoAg(a)] + ' · ' : ''}${a.hora} · ${esc(primeiro(pr.nome))}</button>`; };
   const nm = nowMin(); const nowTop = (nm - H0 * 60) / 60 * HH;
   const semana = `<div class="week" style="--days:6;--hh:${HH}px"><div class="corner"></div>${dias.map(d => { const x = pd(d); return `<div class="dh ${d === t ? 'today' : ''}">${DS[x.getDay()]}<small>${x.getDate()}</small></div>`; }).join('')}
     <div class="hours">${Array.from({ length: H1 - H0 }, (_, i) => `<div>${pad(H0 + i)}h</div>`).join('')}</div>
     ${dias.map(d => `<div class="daycol ${d === t ? 'today' : ''}" style="height:${(H1 - H0) * HH}px" data-a="novoAgEm" data-d="${d}">${ag.filter(a => a.data === d).map(ev).join('')}${d === t && nm > H0 * 60 && nm < H1 * 60 ? `<div class="nowline" style="top:${nowTop}px"></div>` : ''}</div>`).join('')}</div>`;
   const doDia = ag.filter(a => a.data === UI.agDay).sort((a, b) => a.hora < b.hora ? -1 : 1);
   const lista = `<div class="dayview"><div class="chips scroll">${dias.map(d => { const x = pd(d); return `<button class="chip ${d === UI.agDay ? 'on' : ''}" data-a="agDay" data-d="${d}">${DS[x.getDay()]} ${x.getDate()}</button>`; }).join('')}</div>
-   <div class="card">${doDia.length ? `<div class="tl">${doDia.map(a => { const p = pac(a.pac), pr = prof(a.prof); return `<div class="it" data-a="verAg" data-id="${a.id}" role="button" tabindex="0"><span class="h">${a.hora}</span><span><b>${esc(p?.nome)}</b><span class="small muted" style="display:block">${esc(pr.nome)} · ${esc(a.sala)}</span></span>${stTag(a.status)}</div>`; }).join('')}</div>` : '<div class="empty">Nenhum atendimento neste dia.</div>'}</div></div>`;
+   <div class="card">${doDia.length ? `<div class="tl">${doDia.map(a => { const p = pac(a.pac), pr = prof(a.prof); return `<div class="it" data-a="verAg" data-id="${a.id}" role="button" tabindex="0"><span class="h">${a.hora}</span><span><b>${esc(p?.nome)}</b><span class="small muted" style="display:block">${esc(pr.nome)} · ${esc(a.sala)}</span></span>${tipoTag(a)}${stTag(a.status)}</div>`; }).join('')}</div>` : '<div class="empty">Nenhum atendimento neste dia.</div>'}</div></div>`;
   return {
     titulo: 'Agenda',
     html: `<div class="ag-head"><button class="btn icon" data-a="agWeek" data-d="-1" aria-label="Semana anterior">${icon('left')}</button><button class="btn" data-a="agWeek" data-d="0">Hoje</button><button class="btn icon" data-a="agWeek" data-d="1" aria-label="Próxima semana">${icon('right')}</button><span class="range">${range}</span>
@@ -234,22 +261,24 @@ function verAg(id) {
   const meu = a.prof === UI.me;
   modal({
     titulo: p?.nome || 'Agendamento',
-    corpo: `<div class="stack"><div class="row">${stTag(a.status)}<span class="muted">${fmtD(a.data)} · ${a.hora}–${fromMin(toMin(a.hora) + a.dur)} · ${esc(a.sala)}</span></div>
+    corpo: `<div class="stack"><div class="row"><span class="tag tipo">${TIPOS[tipoAg(a)]}</span>${stTag(a.status)}<span class="muted">${fmtD(a.data)} · ${a.hora}–${fromMin(toMin(a.hora) + a.dur)} · ${esc(a.sala)}</span></div>
     <div class="row"><span class="av sm" style="background:${esc(pr.cor)}">${esc(ini(pr.nome))}</span><span>${esc(pr.nome)} · ${esc(AREAS[pr.area].nome)}</span></div>
     ${a.obs ? `<p class="disclaimer">${esc(a.obs)}</p>` : ''}
     <div><b class="small">Marcar como</b><div class="chips" style="margin-top:8px">${Object.keys(STATUS).map(s => `<button class="chip ${a.status === s ? 'on' : ''}" data-a="agStatus" data-id="${a.id}" data-s="${s}">${STATUS[s][0]}</button>`).join('')}</div></div>
     ${ses ? `<p class="disclaimer">Evolução registrada: ${esc(ses.texto.slice(0, 160))}${ses.texto.length > 160 ? '…' : ''}</p>` : ''}</div>`,
     rodape: `<button class="btn danger" data-a="agDel" data-id="${a.id}">${icon('trash')}Excluir</button><button class="btn" data-a="agEdit" data-id="${a.id}">${icon('edit')}Editar</button><button class="btn" data-a="abrirPac" data-id="${a.pac}">Ficha</button>
-     ${meu && !ses && a.status !== 'falta' && a.status !== 'cancelado' ? `<button class="btn acc" data-a="sessao" data-ag="${a.id}">${icon('play')}${a.data < hoje() ? 'Registrar evolução' : 'Iniciar sessão'}</button>` : ''}`
+     ${tipoAg(a) === 'sessao' && meu && !ses && a.status !== 'falta' && a.status !== 'cancelado' ? `<button class="btn acc" data-a="sessao" data-ag="${a.id}">${icon('play')}${a.data < hoje() ? 'Registrar evolução' : 'Iniciar sessão'}</button>` : ''}
+     ${tipoAg(a) !== 'sessao' && ACAO_AG[tipoAg(a)] && a.status !== 'falta' && a.status !== 'cancelado' ? `<button class="btn acc" data-a="${ACAO_AG[tipoAg(a)][1]}" data-ag="${a.id}">${icon(ACAO_AG[tipoAg(a)][2])}${ACAO_AG[tipoAg(a)][0]}</button>` : ''}`
   });
 }
 function formAg(pre = {}, editId = null) {
   const a = editId ? S.agenda.find(x => x.id === editId) : null;
-  const v = a || { pac: pre.pac || '', prof: pre.prof || UI.me, data: pre.data || hoje(), hora: pre.hora || '08:00', dur: 45, sala: prof(pre.prof || UI.me).area === 'psico' ? 'Sala 3' : 'Sala 1', obs: '' };
-  const ativos = S.pacientes.filter(p => p.status !== 'alta').sort((x, y) => x.nome.localeCompare(y.nome));
+  const v = a || { tipo: pre.tipo || 'sessao', pac: pre.pac || '', prof: pre.prof || UI.me, data: pre.data || hoje(), hora: pre.hora || '08:00', dur: 45, sala: prof(pre.prof || UI.me).area === 'psico' ? 'Sala 3' : 'Sala 1', obs: '' };
+  const ativos = S.pacientes.filter(p => p.status !== 'alta' || p.id === v.pac).sort((x, y) => x.nome.localeCompare(y.nome));
   modal({
     titulo: a ? 'Editar agendamento' : 'Novo agendamento',
     corpo: `<form class="form" id="fAg"><label class="f full">Paciente<select name="pac" required><option value="">Escolha…</option>${ativos.map(p => `<option value="${p.id}" ${v.pac === p.id ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
+     <label class="f">Tipo<select name="tipo">${Object.entries(TIPOS).map(([k, l]) => `<option value="${k}" ${tipoAg(v) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
      <label class="f">Profissional<select name="prof">${S.profs.map(p => `<option value="${p.id}" ${v.prof === p.id ? 'selected' : ''}>${esc(p.nome)} (${AREAS[p.area].curto})</option>`).join('')}</select></label>
      <label class="f">Sala<select name="sala">${S.clinica.salas.map(s => `<option ${v.sala === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
      <label class="f">Data<input type="date" name="data" value="${v.data}" required></label>
@@ -263,7 +292,7 @@ function formAg(pre = {}, editId = null) {
 function agSalvar(editId, forcar) {
   const f = form($('#fAg')); if (!f.pac) { $('#agWarn').textContent = 'Escolha o paciente.'; return; }
   const n = editId ? 1 : +f.rep || 1; const novos = [];
-  for (let i = 0; i < n; i++) novos.push({ pac: f.pac, prof: f.prof, data: addDays(f.data, i * 7), hora: f.hora, dur: +f.dur, sala: f.sala, obs: f.obs });
+  for (let i = 0; i < n; i++) novos.push({ tipo: f.tipo || 'sessao', pac: f.pac, prof: f.prof, data: addDays(f.data, i * 7), hora: f.hora, dur: +f.dur, sala: f.sala, obs: f.obs });
   const conf = novos.filter(x => S.agenda.some(a => a.id !== editId && a.prof === x.prof && a.data === x.data && a.status !== 'cancelado' && toMin(a.hora) < toMin(x.hora) + x.dur && toMin(x.hora) < toMin(a.hora) + a.dur));
   if (conf.length && !forcar) { $('#agWarn').innerHTML = `${conf.length === 1 ? 'Já existe atendimento' : `${conf.length} datas já têm atendimento`} desse profissional no horário (${conf.map(c => fmtDY(c.data)).slice(0, 3).join(', ')}). <button class="btn sm" data-a="agSalvarForcar" data-id="${editId || ''}">Salvar mesmo assim</button>`; return; }
   if (editId) Object.assign(S.agenda.find(a => a.id === editId), novos[0]);
@@ -338,12 +367,12 @@ function pacSalvar(id) {
 }
 
 /* ================= ficha do paciente ================= */
-const TABS = [['resumo', 'Resumo'], ['evolucao', 'Evolução'], ['checklists', 'Checklists'], ['metas', 'Metas'], ['familia', 'Família'], ['equipe', 'Equipe'], ['relatorio', 'Relatório']];
+const TABS = [['resumo', 'Resumo'], ['anamnese', 'Anamnese'], ['checklists', 'Protocolos'], ['metas', 'Plano terapêutico'], ['evolucao', 'Evolução'], ['familia', 'Família'], ['equipe', 'Equipe'], ['relatorio', 'Relatório']];
 function vPaciente() {
   const p = pac(UI.pid); if (!p) { UI.view = 'pacientes'; return vPacientes(); }
   const cont = { evolucao: S.sessoes.filter(s => s.pac === p.id).length, metas: S.metas.filter(g => g.pac === p.id && g.status === 'andamento').length, equipe: S.equipe.filter(e => e.pac === p.id).length };
   const r = p.responsaveis[0] || {};
-  const body = { resumo: tResumo, evolucao: tEvolucao, checklists: tChecklists, metas: tMetas, familia: tFamilia, equipe: tEquipe, relatorio: tRelatorio }[UI.tab](p);
+  const body = { resumo: tResumo, anamnese: tAnamnese, evolucao: tEvolucao, checklists: tChecklists, metas: tMetas, familia: tFamilia, equipe: tEquipe, relatorio: tRelatorio }[UI.tab](p);
   return {
     titulo: `<button class="btn ghost sm" data-a="nav" data-v="pacientes">${icon('left')}Pacientes</button>`,
     html: `<section class="phead"><span class="av lg" style="background:${corP(p.id)}">${esc(ini(p.nome))}</span>
@@ -367,9 +396,9 @@ function tResumo(p) {
   const ult = S.sessoes.filter(s => s.pac === p.id).sort((a, b) => a.data < b.data ? 1 : -1).slice(0, 2);
   const ag = S.agenda.filter(a => a.pac === p.id && a.data < t && a.data >= addDays(t, -90));
   const re = ag.filter(a => a.status === 'realizado').length, fa = ag.filter(a => a.status === 'falta').length;
-  return `<div class="grid2"><div class="stack">
+  return `${jornadaHtml(p)}<div class="grid2"><div class="stack">
    <div class="card"><div class="sec-h"><h3 style="margin:0">Metas em andamento</h3><button class="btn sm" data-a="tab" data-t="metas">Ver todas</button></div>${metas.length ? metas.map(g => `<div class="goal"><div class="row sp"><span>${areaTag(g.area)} ${esc(g.texto)}</span><b>${g.progresso}%</b></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div></div>`).join('') : '<div class="empty">Nenhuma meta definida.</div>'}</div>
-   <div class="card"><div class="sec-h"><h3 style="margin:0">Checklists</h3><button class="btn sm" data-a="tab" data-t="checklists">Abrir</button></div>${mids.length ? `<div class="list">${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid), v = aps.map(a => pctAp(a, m)); const dl = v.length > 1 ? v.at(-1) - v[0] : 0; return `<button class="li" data-a="verCk" data-m="${mid}"><span class="b"><b>${esc(m.nome)}</b><span class="small muted">${aps.length} aplicaç${aps.length > 1 ? 'ões' : 'ão'} · última ${fmtDY(aps.at(-1).data)}</span></span>${spark(v)}<span style="text-align:right;min-width:64px"><b style="font-size:20px">${v.at(-1)}%</b>${dl ? `<span class="small" style="display:block;color:var(--${dl > 0 ? 'ok' : 'bad'})">${dl > 0 ? '+' : ''}${dl} pts</span>` : ''}</span></button>`; }).join('')}</div>` : '<div class="empty">Nenhum checklist aplicado ainda.</div>'}</div>
+   <div class="card"><div class="sec-h"><h3 style="margin:0">Protocolos</h3><button class="btn sm" data-a="tab" data-t="checklists">Abrir</button></div>${mids.length ? `<div class="list">${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid), v = aps.map(a => pctAp(a, m)); const dl = v.length > 1 ? v.at(-1) - v[0] : 0; return `<button class="li" data-a="verCk" data-m="${mid}"><span class="b"><b>${esc(m.nome)}</b><span class="small muted">${aps.length} aplicaç${aps.length > 1 ? 'ões' : 'ão'} · última ${fmtDY(aps.at(-1).data)}</span></span>${spark(v)}<span style="text-align:right;min-width:64px"><b style="font-size:20px">${v.at(-1)}%</b>${dl ? `<span class="small" style="display:block;color:var(--${dl > 0 ? 'ok' : 'bad'})">${dl > 0 ? '+' : ''}${dl} pts</span>` : ''}</span></button>`; }).join('')}</div>` : '<div class="empty">Nenhum protocolo aplicado ainda.</div>'}</div>
    <div class="card"><h3>Últimos registros</h3>${ult.length ? ult.map(sesHtml).join('') : '<div class="empty">Sem sessões registradas.</div>'}</div></div>
   <div class="stack">
    <div class="card"><h3>Próximos atendimentos</h3>${prox.length ? `<div class="tl">${prox.map(a => `<div class="it" data-a="verAg" data-id="${a.id}" role="button" tabindex="0"><span class="h" style="font-size:16px">${a.hora}</span><span><b>${fmtD(a.data)}</b><span class="small muted" style="display:block">${esc(prof(a.prof).nome)}</span></span>${stTag(a.status)}</div>`).join('')}</div>` : '<div class="empty">Nada agendado.</div>'}
@@ -377,6 +406,121 @@ function tResumo(p) {
    <div class="card"><h3>Dados</h3><dl class="kv"><dt>Queixa</dt><dd>${esc(p.queixa || '—')}</dd><dt>Saúde</dt><dd>${esc(p.saude || '—')}</dd><dt>Escola</dt><dd>${esc([p.escola, p.serie].filter(Boolean).join(' · ') || '—')}</dd>
     ${p.responsaveis.map(r => `<dt>${esc(r.parentesco || 'Responsável')}</dt><dd>${esc(r.nome)}${r.tel ? `<br><span class="muted">${esc(r.tel)}</span>` : ''}</dd>`).join('')}<dt>Cadastro</dt><dd>${fmtDY(p.criado)}</dd></dl></div></div></div>`;
 }
+/* ---- etapas do acompanhamento ---- */
+const ETAPAS = [['anamnese', 'Anamnese', 'Entrevista com a família'], ['avaliacao', 'Avaliação', 'Protocolos aplicados'], ['plano', 'Plano terapêutico', 'O que vai ser trabalhado'], ['devolutiva', 'Devolutiva', 'Família conhece o plano'], ['sessoes', 'Sessões', 'Terapia e evolução']];
+function etapas(p) {
+  const tem = { anamnese: S.anamneses.some(a => a.pac === p.id), avaliacao: S.aplicacoes.some(a => a.pac === p.id) || S.protExt.some(a => a.pac === p.id), plano: S.metas.some(g => g.pac === p.id), devolutiva: S.devolutivas.some(d => d.pac === p.id), sessoes: S.sessoes.some(x => x.pac === p.id) };
+  return ETAPAS.map(([k, t, d]) => ({ k, t, d, ok: tem[k] }));
+}
+function jornadaHtml(p) {
+  const e = etapas(p), prx = e.find(x => !x.ok);
+  const acao = { anamnese: `<button class="btn sm pri" data-a="anamnese" data-id="${p.id}">${icon('edit')}Preencher anamnese</button>`, avaliacao: `<button class="btn sm pri" data-a="escolherCk" data-id="${p.id}">${icon('clip')}Aplicar protocolo</button>`, plano: `<button class="btn sm pri" data-a="novaMeta">${icon('plus')}Criar primeira meta</button>`, devolutiva: `<button class="btn sm pri" data-a="devolutiva">${icon('msg')}Registrar devolutiva</button>`, sessoes: `<button class="btn sm pri" data-a="sessaoPac" data-id="${p.id}">${icon('play')}Iniciar sessão</button>` };
+  const tab = { anamnese: 'anamnese', avaliacao: 'checklists', plano: 'metas', devolutiva: 'metas', sessoes: 'evolucao' };
+  return `<div class="card jornada"><div class="sec-h"><h3 style="margin:0">Etapas do acompanhamento</h3>${prx ? `<span class="row small"><span class="muted">Próximo passo: <b style="color:var(--ink)">${prx.t}</b></span>${acao[prx.k]}</span>` : '<span class="tag ok">Todas as etapas cumpridas</span>'}</div>
+   <ol class="steps">${e.map((x, i) => `<li class="${x.ok ? 'ok' : x === prx ? 'now' : ''}"><button data-a="tab" data-t="${tab[x.k]}"><span class="n">${x.ok ? icon('check') : i + 1}</span><span><b>${x.t}</b><span class="small muted">${x.d}</span></span></button></li>`).join('')}</ol></div>`;
+}
+
+/* ---- anamnese ---- */
+function tAnamnese(p) {
+  const a = anaDe(p.id);
+  if (!a) return `<div class="card" style="text-align:center;padding:32px 20px"><h3>Anamnese ainda não registrada</h3><p class="muted small" style="max-width:58ch;margin:6px auto 16px">É a primeira etapa: a entrevista com a família sobre gestação, desenvolvimento, saúde, rotina, escola e a queixa. O roteiro já vem pronto; preencha o que for relevante.</p><button class="btn pri" data-a="anamnese" data-id="${p.id}">${icon('edit')}Preencher anamnese</button></div>`;
+  const card = ([g, cs]) => `<div class="card"><h3>${esc(g)}</h3><dl class="kv">${cs.map(([k, l]) => `<dt>${esc(l)}</dt><dd style="white-space:pre-wrap">${esc(a.r[k] || '—')}</dd>`).join('')}</dl></div>`;
+  return `<div class="sec-h"><p class="muted small">Entrevista de ${fmtDY(a.data)} com ${esc(a.informante || 'a família')}, feita por ${esc(prof(a.prof).nome)}.</p><button class="btn" data-a="anamnese" data-id="${p.id}">${icon('edit')}Editar anamnese</button></div>
+   <div class="grid2"><div class="stack">${ANAMNESE.filter((_, i) => i % 2 === 0).map(card).join('')}</div><div class="stack">${ANAMNESE.filter((_, i) => i % 2 === 1).map(card).join('')}</div></div>`;
+}
+function formAnamnese(pid, agId) {
+  const p = pac(pid), r0 = p.responsaveis[0] || {};
+  const a = anaDe(pid) || { data: hoje(), informante: r0.nome ? `${r0.nome}${r0.parentesco ? ' (' + r0.parentesco.toLowerCase() + ')' : ''}` : '', r: { queixa: p.queixa || '' } };
+  modal({
+    titulo: `Anamnese — ${p.nome}`, wide: true,
+    corpo: `<p class="small muted">Entrevista com a família. Preencha só o que for relevante; dá para completar depois.</p><form class="form" id="fAna" style="margin-top:12px"><label class="f">Data<input type="date" name="data" value="${a.data}"></label><label class="f">Quem informou<input type="text" name="informante" value="${esc(a.informante)}" placeholder="Ex.: mãe e pai"></label>
+     ${ANAMNESE.map(([g, cs]) => `<h3 class="full" style="margin:12px 0 0">${esc(g)}</h3>${cs.map(([k, l, ph]) => `<label class="f full">${esc(l)}<textarea name="r_${k}" placeholder="${esc(ph)}" style="min-height:64px">${esc(a.r?.[k] || '')}</textarea></label>`).join('')}`).join('')}</form>`,
+    rodape: `<button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="anaSalvar" data-id="${pid}" data-ag="${agId || ''}">${icon('check')}Salvar anamnese</button>`
+  });
+}
+function anaSalvar(pid, agId) {
+  const f = form($('#fAna')), r = {};
+  ANAMNESE.forEach(([, cs]) => cs.forEach(([k]) => { const v = (f['r_' + k] || '').trim(); if (v) r[k] = v; }));
+  if (!Object.keys(r).length) { toast('Preencha ao menos um campo'); return; }
+  const ex = anaDe(pid), d = { data: f.data || hoje(), informante: f.informante.trim(), r };
+  if (ex) Object.assign(ex, d); else S.anamneses.push({ id: uid('n'), pac: pid, prof: UI.me, ...d });
+  const p = pac(pid); if (!p.queixa && r.queixa) p.queixa = r.queixa;
+  marcarRealizado(pid, 'anamnese', agId);
+  save(); fecharModal(); UI.pid = pid; UI.view = 'paciente'; UI.tab = 'anamnese'; toast('Anamnese salva'); render(); window.scrollTo(0, 0);
+}
+
+/* ---- protocolos aplicados fora do app ---- */
+function formProtExt(id) {
+  const x = id ? S.protExt.find(e => e.id === id) : { nome: '', data: hoje(), resultado: '' };
+  modal({
+    titulo: id ? 'Editar resultado' : 'Resultado de protocolo',
+    corpo: `<p class="small muted">Para testes padronizados e protocolos aplicados em papel. Registre o resultado e o que foi observado; ele aparece no plano terapêutico, na devolutiva e no relatório.</p><form class="form" id="fExt" style="margin-top:12px"><label class="f full">Protocolo ou teste<input type="text" name="nome" value="${esc(x.nome)}" placeholder="Nome do protocolo, teste ou escala" required></label><label class="f">Data<input type="date" name="data" value="${x.data}"></label>
+     <label class="f full">Resultado e o que foi observado<textarea name="resultado" style="min-height:150px" placeholder="Pontuação, classificação e as principais dificuldades encontradas">${esc(x.resultado)}</textarea></label></form>`,
+    rodape: `${id ? `<button class="btn danger" data-a="extDel" data-id="${id}" style="margin-right:auto">${icon('trash')}Excluir</button>` : ''}<button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="extSalvar" data-id="${id || ''}">${icon('check')}Salvar</button>`
+  });
+}
+function extSalvar(id) {
+  const f = form($('#fExt')); if (!f.nome.trim()) { toast('Escreva o nome do protocolo'); return; }
+  const d = { nome: f.nome.trim(), data: f.data || hoje(), resultado: f.resultado.trim() };
+  if (id) Object.assign(S.protExt.find(e => e.id === id), d); else { S.protExt.push({ id: uid('x'), pac: UI.pid, prof: UI.me, ...d }); marcarRealizado(UI.pid, 'avaliacao'); }
+  save(); fecharModal(); UI.tab = 'checklists'; toast('Resultado salvo'); render();
+}
+
+/* ---- devolutiva à família ---- */
+function devTexto(p) {
+  const aps = [...new Set(S.aplicacoes.filter(a => a.pac === p.id).map(a => a.modelo))].filter(modelo).map(mid => { const m = modelo(mid), l = apsDe(p.id, mid); return `${m.nome}: ${pctAp(l.at(-1), m)}% das habilidades observadas (${fmtDY(l.at(-1).data)})`; });
+  const ext = S.protExt.filter(x => x.pac === p.id).map(x => `${x.nome}: ${x.resultado}`);
+  const metas = S.metas.filter(g => g.pac === p.id && g.status === 'andamento').map(g => `${g.texto}${g.motivo ? ` — porque ${g.motivo.charAt(0).toLowerCase() + g.motivo.slice(1)}` : ''}`);
+  return `O que observamos na avaliação\n${[...aps, ...ext].map(x => '• ' + x).join('\n') || '• '}\n\nO que vamos trabalhar\n${metas.map(x => '• ' + x).join('\n') || '• '}`;
+}
+function formDev(id, agId) {
+  const p = pac(UI.pid), x = id ? S.devolutivas.find(d => d.id === id) : { data: hoje(), participantes: p.responsaveis.map(r => r.nome).filter(Boolean).join(' e '), texto: devTexto(p), acordo: '' };
+  modal({
+    titulo: `Devolutiva — ${p.nome}`, wide: true,
+    corpo: `<p class="small muted">Reunião em que a família conhece o resultado da avaliação e como será o tratamento. O texto já vem montado com os protocolos e as metas do plano; ajuste antes de salvar.</p>
+     <form class="form" id="fDev" style="margin-top:12px"><label class="f">Data<input type="date" name="data" value="${x.data}"></label><label class="f">Participantes<input type="text" name="participantes" value="${esc(x.participantes)}"></label>
+      <label class="f full">O que foi apresentado<textarea name="texto" style="min-height:230px">${esc(x.texto)}</textarea></label>
+      <label class="f full">Combinados com a família<textarea name="acordo" placeholder="Ex.: 2 sessões por semana; família vai treinar as figuras em casa; reavaliação em 3 meses">${esc(x.acordo)}</textarea></label></form>`,
+    rodape: `${id ? `<button class="btn danger" data-a="devDel" data-id="${id}" style="margin-right:auto">${icon('trash')}Excluir</button>` : ''}<button class="btn" data-a="mclose">Cancelar</button><button class="btn" data-a="devCopiar">${icon('copy')}Copiar</button><button class="btn pri" data-a="devSalvar" data-id="${id || ''}" data-ag="${agId || ''}">${icon('check')}Salvar</button>`
+  });
+}
+function devSalvar(id, agId) {
+  const f = form($('#fDev')); if (!f.texto.trim()) { toast('Escreva o que foi apresentado'); return; }
+  const d = { data: f.data || hoje(), participantes: f.participantes.trim(), texto: f.texto.trim(), acordo: f.acordo.trim() };
+  if (id) Object.assign(S.devolutivas.find(x => x.id === id), d); else { S.devolutivas.push({ id: uid('d'), pac: UI.pid, prof: UI.me, ...d }); marcarRealizado(UI.pid, 'devolutiva', agId); }
+  save(); fecharModal(); UI.tab = 'metas'; toast('Devolutiva registrada'); render();
+}
+
+/* ---- planejamento da semana ---- */
+function ultAlvo(gid) {
+  for (const x of [...S.sessoes].sort(desc)) { const t = (x.alvos || []).find(a => a.meta === gid); if (t) { const tot = t.a + t.h + t.e; return tot ? `${Math.round(t.a / tot * 100)}% de acerto em ${fmtDY(x.data).slice(0, 5)}` : ''; } }
+  return '';
+}
+function planejar(pid) {
+  const p = pac(pid), area = me().area, sem = semanaAtual();
+  const metas = S.metas.filter(g => g.pac === pid && g.status === 'andamento' && (g.area === area || g.area === 'multi'));
+  const atual = planoSemana(pid, UI.me), ant = planoDe(pid, UI.me);
+  let sel = atual ? atual.metas : ant ? ant.metas : metas.map(g => g.id); if (!metas.some(g => sel.includes(g.id))) sel = metas.map(g => g.id);
+  const ses = S.sessoes.filter(x => x.pac === pid && x.prof === UI.me && x.data >= addDays(hoje(), -14)).sort(desc);
+  modal({
+    titulo: `Planejamento da semana — ${p.nome}`, wide: true,
+    corpo: `<p class="small muted">Semana de ${fmtDY(sem)} a ${fmtDY(addDays(sem, 5))}. Veja o que já foi feito, marque as metas que vai trabalhar e anote o que vai aplicar. As metas marcadas viram os alvos do modo sessão.</p>
+     <h3 style="margin:16px 0 8px">O que foi feito nas últimas 2 semanas</h3>
+     ${ses.length ? `<div class="list">${ses.slice(0, 4).map(x => `<div class="li" style="cursor:default"><span class="b"><b>${fmtD(x.data)}</b><span class="small muted">${esc(x.texto.slice(0, 160))}${x.texto.length > 160 ? '…' : ''}</span></span></div>`).join('')}</div>` : '<div class="empty">Nenhuma sessão sua nas últimas 2 semanas.</div>'}
+     ${ant && ant !== atual && ant.texto ? `<p class="disclaimer" style="margin-top:10px"><b>Planejado em ${fmtDY(ant.semana)}:</b> ${esc(ant.texto)}</p>` : ''}
+     <h3 style="margin:18px 0 8px">Metas desta semana</h3>
+     ${metas.length ? `<div class="list">${metas.map(g => { const r = ultAlvo(g.id); return `<div class="li" style="cursor:default"><input type="checkbox" class="pm" value="${g.id}" ${sel.includes(g.id) ? 'checked' : ''} aria-label="Trabalhar ${esc(g.texto)} nesta semana" style="width:24px;height:24px;flex:none"><span class="b"><b>${esc(g.texto)}</b><span class="small muted">${g.progresso}% do caminho${r ? ' · última sessão: ' + r : ''}</span>${g.motivo ? `<span class="tiny muted" style="display:block">Por quê: ${esc(g.motivo)}</span>` : ''}</span><button class="btn sm" data-a="metaAtingida" data-id="${g.id}" data-p="${pid}">${icon('check')}Já atingiu</button></div>`; }).join('')}</div>` : '<div class="empty">Sem metas em andamento na sua área. Crie metas no plano terapêutico.</div>'}
+     <label class="f" style="margin-top:16px">O que vou aplicar nas sessões<textarea id="plTx" style="min-height:110px" placeholder="Atividades, materiais e estratégias. Ex.: começar com a rotina visual; jogo da memória com figuras do /s/">${esc(atual?.texto || '')}</textarea></label>`,
+    rodape: `<button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="plSalvar" data-id="${pid}">${icon('check')}Salvar planejamento</button>`
+  });
+}
+function plSalvar(pid) {
+  const ms = [...document.querySelectorAll('.pm:checked')].map(c => c.value), texto = $('#plTx').value.trim();
+  const at = planoSemana(pid, UI.me);
+  if (at) Object.assign(at, { metas: ms, texto }); else S.planos.push({ id: uid('w'), pac: pid, prof: UI.me, semana: semanaAtual(), metas: ms, texto });
+  save(); fecharModal(); toast('Planejamento salvo'); render();
+}
+
 function sesHtml(s) {
   const pr = prof(s.prof);
   return `<article class="ses" style="--c:${esc(pr.cor)}"><div class="hd"><b>${fmtD(s.data)}</b>${areaTag(s.area)}<span class="small muted">${esc(pr.nome)} · ${s.dur} min</span>${s.participacao ? `<span class="tag">Participação ${s.participacao}/5</span>` : ''}${s.regulacao ? `<span class="tag">Regulação ${s.regulacao}/5</span>` : ''}</div>
@@ -402,9 +546,12 @@ function grafico(pontos) {
 }
 function tChecklists(p) {
   const mids = [...new Set(S.aplicacoes.filter(a => a.pac === p.id).map(a => a.modelo))].filter(modelo);
-  return `<div class="sec-h"><p class="muted small" style="max-width:60ch">Pontuação: 0 não realiza · 1 com ajuda total · 2 com ajuda parcial · 3 independente. O percentual é a soma dos pontos sobre o máximo possível.</p><button class="btn pri" data-a="escolherCk" data-id="${p.id}">${icon('plus')}Aplicar checklist</button></div>
-   ${mids.length ? `<div class="stack">${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid); return `<div class="card"><div class="row sp"><div><h3 style="margin:0">${esc(m.nome)}</h3><span class="small muted">${areaTag(m.area)} ${aps.length} aplicaç${aps.length > 1 ? 'ões' : 'ão'}</span></div><div class="row"><button class="btn sm" data-a="verCk" data-m="${mid}">Comparar itens</button><button class="btn sm pri" data-a="aplicarCk" data-m="${mid}">Reaplicar</button></div></div><div class="fig">${grafico(aps.map(a => ({ d: a.data, v: pctAp(a, m) })))}</div></div>`; }).join('')}</div>` : '<div class="empty">Nenhum checklist aplicado. Aplique um para criar a linha de base.</div>'}
-   <p class="disclaimer" style="margin-top:16px">Os checklists são roteiros de observação para acompanhar a evolução. Não substituem testes padronizados (como os aprovados no SATEPSI) nem protocolos fonoaudiológicos validados.</p>`;
+  const ext = S.protExt.filter(x => x.pac === p.id).sort(desc);
+  return `<div class="sec-h"><p class="muted small" style="max-width:60ch">Protocolos do app: 0 não realiza · 1 com ajuda total · 2 com ajuda parcial · 3 independente. O percentual é a soma dos pontos sobre o máximo possível. Em "Comparar itens", as dificuldades viram metas do plano.</p><div class="row"><button class="btn" data-a="protExt">${icon('plus')}Registrar resultado externo</button><button class="btn pri" data-a="escolherCk" data-id="${p.id}">${icon('plus')}Aplicar protocolo</button></div></div>
+   ${mids.length ? `<div class="stack">${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid); return `<div class="card"><div class="row sp"><div><h3 style="margin:0">${esc(m.nome)}</h3><span class="small muted">${areaTag(m.area)} ${aps.length} aplicaç${aps.length > 1 ? 'ões' : 'ão'}</span></div><div class="row"><button class="btn sm" data-a="verCk" data-m="${mid}">Comparar itens</button><button class="btn sm pri" data-a="aplicarCk" data-m="${mid}">Reaplicar</button></div></div><div class="fig">${grafico(aps.map(a => ({ d: a.data, v: pctAp(a, m) })))}</div></div>`; }).join('')}</div>` : '<div class="empty">Nenhum protocolo do app aplicado. A primeira aplicação cria a linha de base.</div>'}
+   <div class="card" style="margin-top:16px"><div class="sec-h"><div><h3 style="margin:0">Protocolos aplicados fora do app</h3><span class="small muted">Testes padronizados e protocolos em papel: nome, resultado e o que foi observado.</span></div><button class="btn sm" data-a="protExt">${icon('plus')}Registrar resultado</button></div>
+    ${ext.length ? ext.map(x => `<article class="ses" style="--c:${esc(prof(x.prof).cor)}"><div class="hd"><b>${esc(x.nome)}</b><span class="small muted">${fmtDY(x.data)} · ${esc(prof(x.prof).nome)}</span><span class="row" style="margin-left:auto"><button class="btn sm" data-a="metaDe" data-o="ext:${x.id}" data-t="">${icon('plus')}Criar meta</button><button class="btn sm icon" data-a="protExt" data-id="${x.id}" aria-label="Editar resultado">${icon('edit')}</button></span></div><p class="tx">${esc(x.resultado || '—')}</p></article>`).join('') : '<div class="empty">Nenhum resultado registrado.</div>'}</div>
+   <p class="disclaimer" style="margin-top:16px">Os protocolos do app são roteiros de observação para acompanhar a evolução. Não substituem testes padronizados (como os aprovados no SATEPSI) nem protocolos fonoaudiológicos validados.</p>`;
 }
 function verCk(mid) {
   const p = pac(UI.pid), m = modelo(mid), aps = apsDe(p.id, mid).slice(-4);
@@ -415,7 +562,8 @@ function verCk(mid) {
     <div class="scroll"><table class="cmp"><thead><tr><th>Item</th>${aps.map(a => `<th style="text-align:center">${fmtDY(a.data).slice(0, 5)}<br><span style="font-weight:600">${esc(primeiro(prof(a.prof).nome))}</span></th>`).join('')}</tr></thead><tbody>
     ${m.grupos.map(g => `<tr class="g"><td colspan="${aps.length + 1}">${esc(g.nome)}</td></tr>${g.itens.map(it => `<tr><td>${esc(it.t)}</td>${aps.map(a => { const v = a.resp[it.id]; return `<td class="s">${v == null ? '<span class="muted">–</span>' : `<span class="sc${v}" title="${esc(esc4[v])}">${v}</span>`}</td>`; }).join('')}</tr>`).join('')}`).join('')}
     <tr class="g"><td>Total</td>${aps.map(a => `<td class="s">${pctAp(a, m)}%</td>`).join('')}</tr></tbody></table></div>
-    ${aps.filter(a => a.obs).map(a => `<p class="small" style="margin-top:8px"><b>${fmtDY(a.data)}:</b> ${esc(a.obs)}</p>`).join('')}`,
+    ${aps.filter(a => a.obs).map(a => `<p class="small" style="margin-top:8px"><b>${fmtDY(a.data)}:</b> ${esc(a.obs)}</p>`).join('')}
+    ${(() => { const ul = aps.at(-1), dif = itensDe(m).filter(it => (ul.resp[it.id] ?? 0) <= 1); return dif.length ? `<h3 style="margin:20px 0 4px">Dificuldades na última aplicação</h3><p class="small muted" style="margin-bottom:10px">Itens com 0 ou 1 ponto. Toque em um item para criar uma meta no plano terapêutico.</p><div class="chips">${dif.slice(0, 30).map(it => `<button class="chip" data-a="metaDe" data-o="${mid}" data-t="${esc(it.t)}">${icon('plus')}${esc(it.t)}</button>`).join('')}</div>` : ''; })()}`,
     rodape: `<button class="btn" data-a="mclose">Fechar</button><button class="btn pri" data-a="aplicarCk" data-m="${mid}">Reaplicar</button>`
   });
 }
@@ -423,12 +571,12 @@ function escolherCk(pid) {
   const p = pac(pid), areas = new Set(p.profs.map(id => prof(id).area));
   const ord = [...S.modelos].sort((a, b) => ((areas.has(b.area) || b.area === 'multi') - (areas.has(a.area) || a.area === 'multi')));
   modal({
-    titulo: 'Escolha o checklist',
+    titulo: 'Escolha o protocolo',
     corpo: `<div class="list">${ord.map(m => `<button class="li" data-a="aplicarCk" data-m="${m.id}"><span class="b"><b>${esc(m.nome)}</b><span class="small muted">${esc(m.faixa)} · ${itensDe(m).length} itens</span></span>${areaTag(m.area)}</button>`).join('')}</div>`
   });
 }
 
-/* ---- aplicação do checklist (tela cheia) ---- */
+/* ---- aplicação do protocolo (tela cheia) ---- */
 let CK = null;
 function aplicarCk(mid) {
   fecharModal();
@@ -452,22 +600,33 @@ function ckSet(it, v) {
 function ckSalvar() {
   const m = modelo(CK.mid), n = itensDe(m).length, k = Object.keys(CK.resp).length;
   if (!k) { toast('Responda pelo menos um item'); return; }
-  const go = () => { S.aplicacoes.push({ id: uid('c'), pac: CK.pac, modelo: CK.mid, prof: UI.me, data: hoje(), resp: CK.resp, obs: $('#ckObs').value }); save(); $('#ov').remove(); CK = null; fecharModal(); UI.tab = 'checklists'; toast('Checklist salvo'); render(); };
+  const go = () => { marcarRealizado(CK.pac, 'avaliacao'); S.aplicacoes.push({ id: uid('c'), pac: CK.pac, modelo: CK.mid, prof: UI.me, data: hoje(), resp: CK.resp, obs: $('#ckObs').value }); save(); $('#ov').remove(); CK = null; fecharModal(); UI.tab = 'checklists'; toast('Protocolo salvo'); render(); };
   if (k < n) confirmar(`${n - k} itens ficaram sem resposta e contarão como 0. Salvar assim?`, 'Salvar', go, false); else go();
 }
 
 /* ---- metas ---- */
 function tMetas(p) {
   const l = S.metas.filter(g => g.pac === p.id);
-  const grupo = (st, tit) => { const x = l.filter(g => g.status === st); return x.length ? `<div class="card"><h3>${tit}</h3>${x.map(g => `<div class="goal"><div class="row sp"><span class="row" style="gap:8px">${areaTag(g.area)}<b>${esc(g.texto)}</b></span><span class="row"><b>${g.progresso}%</b><button class="btn sm icon" data-a="editMeta" data-id="${g.id}" aria-label="Editar meta">${icon('edit')}</button></span></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div><p class="small muted" style="margin-top:6px">Critério: ${esc(g.criterio || '—')} · Responsável: ${esc(prof(g.prof).nome)} · Prazo ${fmtDY(g.prazo)}</p></div>`).join('')}</div>` : ''; };
-  return `<div class="sec-h"><p class="muted small" style="max-width:62ch">Plano terapêutico do paciente. Metas "Equipe" são compartilhadas entre fono e psico.</p><button class="btn pri" data-a="novaMeta">${icon('plus')}Nova meta</button></div>
+  const grupo = (st, tit) => { const x = l.filter(g => g.status === st); return x.length ? `<div class="card"><h3>${tit}</h3>${x.map(g => `<div class="goal"><div class="row sp"><span class="row" style="gap:8px">${areaTag(g.area)}<b>${esc(g.texto)}</b></span><span class="row"><b>${g.progresso}%</b><button class="btn sm icon" data-a="editMeta" data-id="${g.id}" aria-label="Editar meta">${icon('edit')}</button></span></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div>${origemTxt(g) || g.motivo ? `<p class="small" style="margin-top:6px"><b>Por quê:</b> ${esc([origemTxt(g), g.motivo].filter(Boolean).join(' — '))}</p>` : ''}<p class="small muted" style="margin-top:4px">Critério: ${esc(g.criterio || '—')} · Responsável: ${esc(prof(g.prof).nome)} · Prazo ${fmtDY(g.prazo)}</p></div>`).join('')}</div>` : ''; };
+  const dv = S.devolutivas.filter(x => x.pac === p.id).sort(desc), pl = planoDe(p.id, UI.me), plS = planoSemana(p.id, UI.me);
+  return `<div class="grid2" style="margin-bottom:18px"><div class="card"><div class="sec-h"><h3 style="margin:0">Devolutiva à família</h3><button class="btn sm ${dv.length ? '' : 'pri'}" data-a="devolutiva">${icon('msg')}${dv.length ? 'Nova devolutiva' : 'Registrar devolutiva'}</button></div>
+     ${dv.length ? `<div class="list">${dv.map(x => `<button class="li" data-a="verDev" data-id="${x.id}"><span class="b"><b>${fmtDY(x.data)} · ${esc(prof(x.prof).nome)}</b><span class="small muted">${esc((x.acordo || x.texto).slice(0, 120))}</span></span>${icon('right')}</button>`).join('')}</div>` : '<p class="small muted">Reunião em que a família conhece o resultado da avaliação e o plano. Ainda não registrada.</p>'}</div>
+    <div class="card"><div class="sec-h"><h3 style="margin:0">Planejamento da semana</h3><button class="btn sm ${plS ? '' : 'pri'}" data-a="planejar" data-id="${p.id}">${icon('edit')}${plS ? 'Revisar' : 'Planejar semana'}</button></div>
+     ${pl ? `<p class="small muted">${plS ? 'Esta semana' : `Último: semana de ${fmtDY(pl.semana)}`} · ${pl.metas.length} meta${pl.metas.length === 1 ? '' : 's'} em foco</p>${pl.texto ? `<p class="small" style="margin-top:6px;white-space:pre-wrap">${esc(pl.texto)}</p>` : ''}` : '<p class="small muted">Revise o que já foi feito e escolha o que trabalhar nas sessões desta semana.</p>'}</div></div>
+   <div class="sec-h"><p class="muted small" style="max-width:62ch">Cada meta mostra de onde veio (protocolo, anamnese ou observação) e o que foi observado. Metas "Equipe" são compartilhadas entre fono e psico.</p><button class="btn pri" data-a="novaMeta">${icon('plus')}Nova meta</button></div>
    <div class="stack">${grupo('andamento', 'Em andamento')}${grupo('atingida', 'Atingidas')}${grupo('pausada', 'Pausadas')}${l.length ? '' : '<div class="empty">Nenhuma meta. Defina metas com critério claro de alcance, por exemplo "80% de acerto em 3 sessões seguidas".</div>'}</div>`;
 }
-function formMeta(id) {
-  const g = id ? S.metas.find(x => x.id === id) : { texto: '', area: me().area, prof: UI.me, criterio: '', prazo: addDays(hoje(), 90), progresso: 0, status: 'andamento' };
+function origens(pid) {
+  const mids = [...new Set(S.aplicacoes.filter(a => a.pac === pid).map(a => a.modelo))].filter(modelo);
+  return [...mids.map(m => [m, 'Protocolo: ' + modelo(m).nome]), ...S.protExt.filter(x => x.pac === pid).map(x => ['ext:' + x.id, `Protocolo: ${x.nome} (${fmtDY(x.data)})`]), ['anamnese', 'Anamnese (relato da família)'], ['clinica', 'Observação clínica nas sessões']];
+}
+function formMeta(id, pre = {}) {
+  const g = id ? S.metas.find(x => x.id === id) : { texto: pre.texto || '', area: me().area, prof: UI.me, criterio: '', prazo: addDays(hoje(), 90), progresso: 0, status: 'andamento', origem: pre.origem || '', motivo: pre.motivo || '' };
   modal({
     titulo: id ? 'Editar meta' : 'Nova meta',
     corpo: `<form class="form" id="fMeta"><label class="f full">Meta<input type="text" name="texto" value="${esc(g.texto)}" placeholder="Ex.: Produzir /s/ em início de palavra" required></label>
+     <label class="f full">De onde veio <span class="h">por que trabalhar esta meta</span><select name="origem"><option value="">Não informado</option>${origens(UI.pid).map(([v, l]) => `<option value="${esc(v)}" ${g.origem === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+     <label class="f full">O que foi observado<input type="text" name="motivo" value="${esc(g.motivo || '')}" placeholder="Ex.: no protocolo de sons, troca /s/ por /t/ em início de palavra"></label>
      <label class="f full">Critério de alcance<input type="text" name="criterio" value="${esc(g.criterio)}" placeholder="Ex.: 90% de acerto em 3 sessões seguidas"></label>
      <label class="f">Área<select name="area">${Object.entries(AREAS).map(([k, a]) => `<option value="${k}" ${g.area === k ? 'selected' : ''}>${a.nome}</option>`).join('')}</select></label>
      <label class="f">Responsável<select name="prof">${S.profs.map(x => `<option value="${x.id}" ${g.prof === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
@@ -479,8 +638,8 @@ function formMeta(id) {
 }
 function metaSalvar(id) {
   const f = form($('#fMeta')); if (!f.texto.trim()) { toast('Escreva a meta'); return; }
-  const d = { texto: f.texto.trim(), criterio: f.criterio, area: f.area, prof: f.prof, prazo: f.prazo, status: f.status, progresso: f.status === 'atingida' ? 100 : +f.progresso };
-  if (id) Object.assign(S.metas.find(x => x.id === id), d); else S.metas.push({ id: uid('g'), pac: UI.pid, criado: hoje(), ...d });
+  const d = { texto: f.texto.trim(), origem: f.origem, motivo: f.motivo.trim(), criterio: f.criterio, area: f.area, prof: f.prof, prazo: f.prazo, status: f.status, progresso: f.status === 'atingida' ? 100 : +f.progresso };
+  if (id) Object.assign(S.metas.find(x => x.id === id), d); else { S.metas.push({ id: uid('g'), pac: UI.pid, criado: hoje(), ...d }); UI.tab = 'metas'; }
   save(); fecharModal(); toast('Meta salva'); render();
 }
 
@@ -532,6 +691,7 @@ function tRelatorio(p) {
   const metas = S.metas.filter(g => g.pac === p.id && (UI.relArea === 'todas' || g.area === UI.relArea || g.area === 'multi'));
   const mids = [...new Set(S.aplicacoes.filter(a => a.pac === p.id && daArea(a.prof)).map(a => a.modelo))].filter(modelo);
   const ses = S.sessoes.filter(s => s.pac === p.id && s.data >= ini0 && daArea(s.prof)).sort((a, b) => a.data < b.data ? 1 : -1);
+  const extR = S.protExt.filter(x => x.pac === p.id && daArea(x.prof)).sort((a, b) => a.data < b.data ? -1 : 1);
   const profsRel = [...new Set(ses.length ? ses.map(s => s.prof) : [UI.me])].map(prof);
   return `<div class="sec-h"><div class="row"><div class="chips">${[[90, '3 meses'], [180, '6 meses'], [365, '12 meses'], [0, 'Tudo']].map(([k, l]) => `<button class="chip ${UI.relPer === k ? 'on' : ''}" data-a="relPer" data-v="${k}">${l}</button>`).join('')}</div><div class="chips">${[['todas', 'Fono e psico'], ['fono', 'Só fono'], ['psico', 'Só psico']].map(([k, l]) => `<button class="chip ${UI.relArea === k ? 'on' : ''}" data-a="relArea" data-v="${k}">${l}</button>`).join('')}</div></div>
    <div class="row"><button class="btn" data-a="relCopiar">${icon('copy')}Copiar texto</button><button class="btn pri" data-a="relImprimir">${icon('print')}Imprimir / PDF</button></div></div>
@@ -539,8 +699,8 @@ function tRelatorio(p) {
    <h2>Identificação</h2><table><tr><td>Paciente</td><td>${esc(p.nome)}</td></tr><tr><td>Nascimento</td><td>${fmtDY(p.nasc)} (${idade(p.nasc)})</td></tr><tr><td>Responsável</td><td>${esc(p.responsaveis.map(r => r.nome).filter(Boolean).join(', '))}</td></tr><tr><td>Hipótese / diagnóstico</td><td>${esc(p.diagnostico)}${p.cid ? ` (CID ${esc(p.cid)})` : ''}</td></tr><tr><td>Período</td><td>${UI.relPer ? `${fmtDY(ini0)} a ${fmtDY(t)}` : `até ${fmtDY(t)}`}</td></tr></table>
    <h2>Queixa inicial</h2><p>${esc(p.queixa || '—')}</p>
    <h2>Frequência</h2><p>${re} sessões realizadas e ${fa} falta${fa === 1 ? '' : 's'} no período${re + fa ? `, com ${Math.round(re / (re + fa) * 100)}% de presença` : ''}.</p>
-   <h2>Objetivos terapêuticos</h2>${metas.length ? `<table><thead><tr><th>Meta</th><th>Área</th><th>Situação</th><th style="text-align:right">Progresso</th></tr></thead><tbody>${metas.map(g => `<tr><td>${esc(g.texto)}</td><td>${AREAS[g.area].curto}</td><td>${{ andamento: 'Em andamento', atingida: 'Atingida', pausada: 'Pausada' }[g.status]}</td><td class="n">${g.progresso}%</td></tr>`).join('')}</tbody></table>` : '<p>Sem metas registradas.</p>'}
-   <h2>Checklists de acompanhamento</h2>${mids.length ? `<table><thead><tr><th>Roteiro</th><th>Primeira</th><th>Última</th><th style="text-align:right">Variação</th></tr></thead><tbody>${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid), a = pctAp(aps[0], m), b = pctAp(aps.at(-1), m); return `<tr><td>${esc(m.nome)}</td><td>${a}% (${fmtDY(aps[0].data)})</td><td>${b}% (${fmtDY(aps.at(-1).data)})</td><td class="n">${b - a > 0 ? '+' : ''}${b - a} pts</td></tr>`; }).join('')}</tbody></table><p style="font-size:13px;color:#5b6b72;margin-top:6px">Roteiros de observação clínica; não são testes padronizados.</p>` : '<p>Nenhum checklist aplicado.</p>'}
+   <h2>Objetivos terapêuticos</h2>${metas.length ? `<table><thead><tr><th>Meta</th><th>Área</th><th>Situação</th><th style="text-align:right">Progresso</th></tr></thead><tbody>${metas.map(g => `<tr><td>${esc(g.texto)}${origemTxt(g) || g.motivo ? `<br><span style="font-size:12.5px;color:#5b6b72">${esc([origemTxt(g), g.motivo].filter(Boolean).join(' — '))}</span>` : ''}</td><td>${AREAS[g.area].curto}</td><td>${{ andamento: 'Em andamento', atingida: 'Atingida', pausada: 'Pausada' }[g.status]}</td><td class="n">${g.progresso}%</td></tr>`).join('')}</tbody></table>` : '<p>Sem metas registradas.</p>'}
+   <h2>Protocolos de avaliação e acompanhamento</h2>${mids.length ? `<table><thead><tr><th>Roteiro</th><th>Primeira</th><th>Última</th><th style="text-align:right">Variação</th></tr></thead><tbody>${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid), a = pctAp(aps[0], m), b = pctAp(aps.at(-1), m); return `<tr><td>${esc(m.nome)}</td><td>${a}% (${fmtDY(aps[0].data)})</td><td>${b}% (${fmtDY(aps.at(-1).data)})</td><td class="n">${b - a > 0 ? '+' : ''}${b - a} pts</td></tr>`; }).join('')}</tbody></table><p style="font-size:13px;color:#5b6b72;margin-top:6px">Roteiros de observação clínica; não são testes padronizados.</p>` : ''}${extR.map(x => `<p style="margin-top:8px"><b>${esc(x.nome)} (${fmtDY(x.data)}):</b> ${esc(x.resultado)}</p>`).join('')}${mids.length || extR.length ? '' : '<p>Nenhum protocolo aplicado.</p>'}
    <h2>Síntese das sessões recentes</h2>${ses.length ? ses.slice(0, 4).map(s => `<p style="margin-bottom:8px"><b>${fmtDY(s.data)} (${AREAS[s.area].curto}):</b> ${esc(s.texto)}</p>`).join('') : '<p>Sem registros no período.</p>'}
    <h2>Considerações</h2><p contenteditable="true" style="min-height:60px;outline:1px dashed #ccc;padding:8px;border-radius:8px">Toque aqui para escrever as considerações e encaminhamentos antes de imprimir.</p>
    <div class="row" style="justify-content:space-around;gap:20px">${profsRel.map(x => `<div class="sig"><i></i><b>${esc(x.nome)}</b><span>${esc(AREAS[x.area].nome)} · ${esc(x.registro)}</span></div>`).join('')}</div></article>`;
@@ -554,7 +714,9 @@ function abrirSessao(opts) {
   const p = pac(ag ? ag.pac : opts.pac); if (!p) return;
   const area = me().area;
   const registro = opts.registro || (ag && ag.data < hoje());
-  const metas = S.metas.filter(g => g.pac === p.id && g.status === 'andamento' && (g.area === area || g.area === 'multi'));
+  let metas = S.metas.filter(g => g.pac === p.id && g.status === 'andamento' && (g.area === area || g.area === 'multi'));
+  const pl = registro ? null : planoSemana(p.id, UI.me);
+  if (pl && pl.metas.length) { const so = metas.filter(g => pl.metas.includes(g.id)); if (so.length) metas = so; }
   SES = { pac: p.id, ag: ag && ag.data <= hoje() ? ag.id : null, area, registro, data: ag && registro ? ag.data : hoje(), dur: ag ? ag.dur : 45, t0: Date.now(), acc: 0, run: !registro,
     alvos: metas.map(g => ({ nome: g.texto, meta: g.id, a: 0, h: 0, e: 0, hist: [], prog: g.progresso })), participacao: 0, regulacao: 0, atividades: new Set(), texto: '', casa: '' };
   const ult = S.sessoes.filter(s => s.pac === p.id && s.area === area).sort((a, b) => a.data < b.data ? 1 : -1)[0];
@@ -563,6 +725,7 @@ function abrirSessao(opts) {
    ${registro ? `<label class="row" style="color:#fff">Data <input type="date" id="sData" value="${SES.data}" style="width:auto"></label><label class="row" style="color:#fff">Min <input type="number" id="sDur" value="${SES.dur}" min="5" max="240" style="width:90px"></label>` : `<button class="btn" data-a="tmToggle" id="tmb">${icon('pause')}Pausar</button><div class="timer" id="tm" aria-live="off">00:00</div>`}
    <button class="btn" data-a="sesDescartar">Descartar</button><button class="btn acc" data-a="sesSalvar">${icon('check')}${registro ? 'Salvar registro' : 'Encerrar e salvar'}</button></div>
   <div class="ov-body"><div>
+    ${pl ? `<div class="disclaimer" style="margin-bottom:14px;background:var(--fono-soft);color:var(--ink);white-space:pre-wrap"><b>Planejado para esta semana:</b> ${pl.texto ? esc(pl.texto) : `${pl.metas.length} meta(s) em foco`}</div>` : ''}
     ${ult ? `<div class="disclaimer" style="margin-bottom:14px"><b>Sessão anterior (${fmtD(ult.data)}):</b> ${esc(ult.texto)}${ult.casa ? `<br><b>Para casa:</b> ${esc(ult.casa)}` : ''}</div>` : ''}
     ${p.saude ? `<div class="disclaimer" style="margin-bottom:14px;background:var(--warn-soft)"><b>Atenção à saúde:</b> ${esc(p.saude)}</div>` : ''}
     <div class="sec-h"><h2>Alvos da sessão</h2><span class="small muted">Toque para contar cada tentativa</span></div>
@@ -600,12 +763,12 @@ function sesSalvar() {
 }
 function fecharSessao() { clearInterval(tmI); SES = null; $('#ov')?.remove(); fecharModal(); }
 
-/* ================= modelos de checklist ================= */
+/* ================= modelos de protocolo ================= */
 function vModelos() {
   const bloco = a => { const l = S.modelos.filter(m => m.area === a); return l.length ? `<h2 style="margin:22px 0 12px">${AREAS[a].nome}</h2><div class="pgrid">${l.map(m => { const usos = S.aplicacoes.filter(x => x.modelo === m.id).length; return `<div class="pcard" style="cursor:default"><div class="row sp"><span class="nm">${esc(m.nome)}</span>${m.base ? '<span class="tag">Padrão</span>' : '<span class="tag warn">Da clínica</span>'}</div><span class="small muted">${esc(m.faixa)} · ${itensDe(m).length} itens · ${usos} aplicaç${usos === 1 ? 'ão' : 'ões'}</span><span class="small">${esc(m.desc)}</span><div class="row" style="margin-top:auto"><button class="btn sm" data-a="verModelo" data-m="${m.id}">Ver itens</button><button class="btn sm" data-a="dupModelo" data-m="${m.id}">${icon('copy')}Duplicar</button>${m.base ? '' : `<button class="btn sm" data-a="editModelo" data-m="${m.id}">${icon('edit')}Editar</button>`}</div></div>`; }).join('')}</div>` : ''; };
   return {
-    titulo: 'Checklists',
-    html: `<div class="sec-h"><p class="muted" style="max-width:66ch">Modelos usados para acompanhar a evolução dos pacientes. Os padrões vêm com o app; duplique um para adaptar ou crie o modelo da clínica.</p><button class="btn pri" data-a="novoModelo">${icon('plus')}Novo modelo</button></div>
+    titulo: 'Protocolos',
+    html: `<div class="sec-h"><p class="muted" style="max-width:66ch">Protocolos de avaliação e acompanhamento. Os padrões vêm com o app; duplique um para adaptar ou cadastre os protocolos da clínica (fono, psicologia e ABA). Para testes padronizados em papel, registre o resultado na ficha do paciente.</p><button class="btn pri" data-a="novoModelo">${icon('plus')}Novo protocolo</button></div>
      ${bloco('fono')}${bloco('psico')}${bloco('multi')}
      <p class="disclaimer" style="margin-top:22px">Roteiros de observação elaborados a partir de marcos do desenvolvimento amplamente usados na prática clínica. Não são instrumentos padronizados nem substituem avaliação formal.</p>`
   };
@@ -619,7 +782,7 @@ function formModelo(mid, dup) {
   const txt = m ? m.grupos.map(g => `# ${g.nome}\n${g.itens.map(i => i.t).join('\n')}`).join('\n\n') : '# Grupo 1\nPrimeiro item\nSegundo item';
   const editId = m && !dup ? m.id : '';
   modal({
-    titulo: editId ? 'Editar modelo' : 'Novo modelo', wide: true,
+    titulo: editId ? 'Editar protocolo' : 'Novo protocolo', wide: true,
     corpo: `<form class="form" id="fMod"><label class="f full">Nome<input type="text" name="nome" value="${esc(m ? (dup ? m.nome + ' (cópia)' : m.nome) : '')}" required></label>
      <label class="f">Área<select name="area">${Object.entries(AREAS).map(([k, a]) => `<option value="${k}" ${m?.area === k ? 'selected' : ''}>${a.nome}</option>`).join('')}</select></label>
      <label class="f">Faixa etária / público<input type="text" name="faixa" value="${esc(m?.faixa || '')}"></label>
@@ -630,7 +793,7 @@ function formModelo(mid, dup) {
   });
 }
 function modSalvar(editId) {
-  const f = form($('#fMod')); if (!f.nome.trim()) { toast('Dê um nome ao modelo'); return; }
+  const f = form($('#fMod')); if (!f.nome.trim()) { toast('Dê um nome ao protocolo'); return; }
   const antigo = editId ? modelo(editId) : null, porTexto = {};
   if (antigo) itensDe(antigo).forEach(i => porTexto[i.t] = i.id);
   const grupos = []; let g = null;
@@ -641,7 +804,7 @@ function modSalvar(editId) {
   if (!grupos.some(x => x.itens.length)) { toast('Inclua pelo menos um item'); return; }
   const d = { nome: f.nome.trim(), area: f.area, faixa: f.faixa, desc: f.desc, escala: f.escala === 's' ? ESCALA_SONS : ESCALA_PADRAO, grupos: grupos.filter(x => x.itens.length), base: false };
   if (antigo) Object.assign(antigo, d); else S.modelos.push({ id: uid('m'), ...d });
-  save(); fecharModal(); toast('Modelo salvo'); render();
+  save(); fecharModal(); toast('Protocolo salvo'); render();
 }
 
 /* ================= ajustes ================= */
@@ -650,7 +813,7 @@ function vConfig() {
     titulo: 'Ajustes',
     html: `<div class="grid2"><div class="stack">
      <div class="card"><h3>Clínica</h3><form class="form" id="fCli"><label class="f full">Nome da clínica<input type="text" name="nome" value="${esc(S.clinica.nome)}"></label>
-      <label class="f">Reaplicar checklists a cada<select name="reav">${[30, 60, 90, 120, 180].map(d => `<option value="${d}" ${+S.clinica.reavaliacaoDias === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
+      <label class="f">Reaplicar protocolos a cada<select name="reav">${[30, 60, 90, 120, 180].map(d => `<option value="${d}" ${+S.clinica.reavaliacaoDias === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
       <label class="f">Salas <span class="h">separadas por vírgula</span><input type="text" name="salas" value="${esc(S.clinica.salas.join(', '))}"></label></form><div class="row" style="margin-top:14px"><button class="btn pri" data-a="cliSalvar">${icon('check')}Salvar</button></div></div>
      <div class="card"><div class="sec-h"><h3 style="margin:0">Profissionais</h3><button class="btn sm" data-a="profForm">${icon('plus')}Adicionar</button></div><div class="list">${S.profs.map(p => `<button class="li" data-a="profForm" data-id="${p.id}"><span class="av sm" style="background:${esc(p.cor)}">${esc(ini(p.nome))}</span><span class="b"><b>${esc(p.nome)}</b><span class="small muted">${esc(AREAS[p.area].nome)} · ${esc(p.registro)}</span></span>${icon('edit')}</button>`).join('')}</div></div></div>
     <div class="stack">
@@ -690,7 +853,7 @@ function relSug() {
 }
 function sugestaoModal() {
   const tab = (TABS.find(t => t[0] === UI.tab) || [])[1];
-  const tela = { inicio: 'Início', agenda: 'Agenda', pacientes: 'Pacientes', paciente: 'Ficha do paciente' + (tab ? ' — ' + tab : ''), modelos: 'Checklists', config: 'Ajustes' }[UI.view] || 'Geral';
+  const tela = { inicio: 'Início', agenda: 'Agenda', pacientes: 'Pacientes', paciente: 'Ficha do paciente' + (tab ? ' — ' + tab : ''), modelos: 'Protocolos', config: 'Ajustes' }[UI.view] || 'Geral';
   const l = S.sugestoes || [];
   modal({
     titulo: 'Sugestões para o app', wide: true,
@@ -707,6 +870,24 @@ function sugestaoModal() {
 
 /* ================= ações ================= */
 const A = {
+  anamnese: d => formAnamnese(d.id || UI.pid),
+  anaSalvar: d => anaSalvar(d.id, d.ag || null),
+  agAnamnese: d => { const a = S.agenda.find(x => x.id === d.ag); fecharModal(); formAnamnese(a.pac, a.id); },
+  agAvaliar: d => { const a = S.agenda.find(x => x.id === d.ag); fecharModal(); UI.pid = a.pac; UI.view = 'paciente'; UI.tab = 'checklists'; render(); escolherCk(a.pac); },
+  agDevolutiva: d => { const a = S.agenda.find(x => x.id === d.ag); fecharModal(); UI.pid = a.pac; UI.view = 'paciente'; UI.tab = 'metas'; render(); formDev(null, a.id); },
+  protExt: d => formProtExt(d.id || null),
+  extSalvar: d => extSalvar(d.id || null),
+  extDel: d => confirmar('Excluir este resultado de protocolo?', 'Excluir', () => { S.protExt = S.protExt.filter(x => x.id !== d.id); S.metas.forEach(g => { if (g.origem === 'ext:' + d.id) g.origem = ''; }); save(); render(); }),
+  metaDe: d => formMeta(null, { origem: d.o, texto: d.t || '', motivo: d.t ? 'Dificuldade na avaliação: ' + d.t.charAt(0).toLowerCase() + d.t.slice(1) : '' }),
+  devolutiva: () => formDev(null),
+  verDev: d => { const x = S.devolutivas.find(v => v.id === d.id); modal({ titulo: `Devolutiva de ${fmtDY(x.data)}`, wide: true, corpo: `<p class="small muted">${esc(prof(x.prof).nome)}${x.participantes ? ' · com ' + esc(x.participantes) : ''}</p><p style="white-space:pre-wrap;margin-top:12px">${esc(x.texto)}</p>${x.acordo ? `<div class="casa" style="margin-top:14px;padding:12px;border-radius:12px;background:var(--warn-soft)"><b>Combinados:</b> ${esc(x.acordo)}</div>` : ''}`, rodape: `<button class="btn" data-a="mclose">Fechar</button><button class="btn" data-a="devEdit" data-id="${x.id}">${icon('edit')}Editar</button>` }); },
+  devEdit: d => formDev(d.id),
+  devSalvar: d => devSalvar(d.id || null, d.ag || null),
+  devDel: d => confirmar('Excluir esta devolutiva?', 'Excluir', () => { S.devolutivas = S.devolutivas.filter(x => x.id !== d.id); save(); render(); }),
+  devCopiar: () => { const f = form($('#fDev')), p = pac(UI.pid); copiar(`Devolutiva — ${p.nome} — ${fmtDY(f.data)}\n\n${f.texto}${f.acordo ? `\n\nCombinados\n${f.acordo}` : ''}\n\n${me().nome} — ${S.clinica.nome}`); },
+  planejar: d => planejar(d.id),
+  plSalvar: d => plSalvar(d.id),
+  metaAtingida: d => { const g = S.metas.find(x => x.id === d.id); const tx = $('#plTx')?.value; g.status = 'atingida'; g.progresso = 100; save(); toast('Meta marcada como atingida'); planejar(d.p); if (tx != null) $('#plTx').value = tx; },
   sugestao: () => sugestaoModal(),
   sugAdd: () => { const f = form($('#fSug')); if (!f.texto.trim()) { toast('Escreva a sugestão'); return; } (S.sugestoes = S.sugestoes || []).push({ tipo: f.tipo, tela: f.tela, texto: f.texto.trim(), prof: UI.me, data: hoje() }); save(); toast('Sugestão anotada'); sugestaoModal(); },
   sugDel: d => { S.sugestoes.splice(+d.i, 1); save(); sugestaoModal(); },
@@ -742,12 +923,12 @@ const A = {
   novoPac: () => formPac(),
   editPac: d => formPac(d.id),
   pacSalvar: d => pacSalvar(d.id || null),
-  pacDel: d => confirmar('Excluir o paciente e todo o histórico dele (agenda, sessões, checklists, metas)? Isso não pode ser desfeito. Para encerrar o acompanhamento, prefira marcar como Alta.', 'Excluir definitivamente', () => { const id = d.id; S.pacientes = S.pacientes.filter(p => p.id !== id); ['agenda', 'sessoes', 'aplicacoes', 'metas', 'equipe', 'familia'].forEach(k => S[k] = S[k].filter(x => x.pac !== id)); save(); UI.view = 'pacientes'; render(); toast('Paciente excluído'); }),
+  pacDel: d => confirmar('Excluir o paciente e todo o histórico dele (agenda, anamnese, sessões, protocolos, plano)? Isso não pode ser desfeito. Para encerrar o acompanhamento, prefira marcar como Alta.', 'Excluir definitivamente', () => { const id = d.id; S.pacientes = S.pacientes.filter(p => p.id !== id); LISTAS.forEach(k => S[k] = S[k].filter(x => x.pac !== id)); save(); UI.view = 'pacientes'; render(); toast('Paciente excluído'); }),
   abrirPac: d => { fecharModal(); UI.pid = d.id; UI.view = 'paciente'; UI.tab = 'resumo'; render(); window.scrollTo(0, 0); },
   tab: d => { UI.tab = d.t; render(); },
   evoFilter: d => { UI.evoFilter = d.f; render(); },
   sessao: d => abrirSessao({ ag: d.ag }),
-  sessaoPac: d => { const a = S.agenda.find(x => x.pac === d.id && x.prof === UI.me && x.data === hoje() && ['agendado', 'confirmado'].includes(x.status)); abrirSessao(a ? { ag: a.id } : { pac: d.id }); },
+  sessaoPac: d => { const a = S.agenda.find(x => x.pac === d.id && x.prof === UI.me && tipoAg(x) === 'sessao' && x.data === hoje() && ['agendado', 'confirmado'].includes(x.status)); abrirSessao(a ? { ag: a.id } : { pac: d.id }); },
   registroAvulso: d => abrirSessao({ pac: d.id, registro: true }),
   tmToggle: () => { if (SES.run) { SES.acc += Date.now() - SES.t0; SES.run = false; $('#tmb').innerHTML = `${icon('play')}Continuar`; } else { SES.t0 = Date.now(); SES.run = true; $('#tmb').innerHTML = `${icon('pause')}Pausar`; } tick(); },
   cnt: d => { const t = SES.alvos[+d.i]; t[d.k]++; t.hist.push(d.k); updAlvo(+d.i); },
@@ -764,7 +945,7 @@ const A = {
   verCk: d => verCk(d.m),
   ckSet: d => ckSet(d.it, +d.v),
   ckRepetir: () => { for (const k in CK.ant) if (CK.resp[k] == null) ckSet(k, CK.ant[k]); toast('Respostas anteriores aplicadas. Ajuste o que mudou.'); },
-  ckFechar: () => confirmar('Sair sem salvar o checklist?', 'Sair', () => { $('#ov')?.remove(); CK = null; }),
+  ckFechar: () => confirmar('Sair sem salvar o protocolo?', 'Sair', () => { $('#ov')?.remove(); CK = null; }),
   ckSalvar: () => ckSalvar(),
   novaMeta: () => formMeta(),
   editMeta: d => formMeta(d.id),
@@ -783,7 +964,7 @@ const A = {
   dupModelo: d => formModelo(d.m, true),
   editModelo: d => formModelo(d.m),
   modSalvar: d => modSalvar(d.m || null),
-  modDel: d => confirmar('Excluir este modelo?', 'Excluir', () => { S.modelos = S.modelos.filter(m => m.id !== d.m); save(); render(); }),
+  modDel: d => confirmar('Excluir este protocolo?', 'Excluir', () => { S.modelos = S.modelos.filter(m => m.id !== d.m); save(); render(); }),
   cliSalvar: () => { const f = form($('#fCli')); S.clinica.nome = f.nome.trim() || S.clinica.nome; S.clinica.reavaliacaoDias = +f.reav; S.clinica.salas = f.salas.split(',').map(s => s.trim()).filter(Boolean); if (!S.clinica.salas.length) S.clinica.salas = ['Sala 1']; save(); toast('Ajustes salvos'); render(); },
   profForm: d => profForm(d.id),
   profSalvar: d => {
@@ -798,7 +979,7 @@ const A = {
   exportar: () => { try { const b = new Blob([exportJSON()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `backup-${S.clinica.nome.replace(/\W+/g, '-').toLowerCase()}-${hoje()}.json`; document.body.append(a); a.click(); a.remove(); toast('Cópia baixada'); } catch (e) { toast('Download indisponível aqui. Use Copiar dados.'); } },
   exportarCopiar: () => copiar(exportJSON()),
   restaurarDemo: () => confirmar('Substituir os dados atuais pelos pacientes fictícios de demonstração?', 'Recarregar', () => { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; save(); A.sair(); }),
-  zerar: () => confirmar('Apagar todos os pacientes, agendas e registros deste tablet? Profissionais, ajustes e modelos são mantidos. Faça uma cópia antes.', 'Apagar tudo', () => { S = { ...S, pacientes: [], agenda: [], sessoes: [], aplicacoes: [], metas: [], equipe: [], familia: [], demo: false }; save(); render(); toast('Dados apagados'); })
+  zerar: () => confirmar('Apagar todos os pacientes, agendas e registros deste tablet? Profissionais, ajustes e modelos são mantidos. Faça uma cópia antes.', 'Apagar tudo', () => { S = { ...S, pacientes: [], demo: false }; LISTAS.forEach(k => S[k] = []); save(); render(); toast('Dados apagados'); })
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;

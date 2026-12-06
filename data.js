@@ -1,5 +1,5 @@
 /* Conteúdo clínico de referência e dados de demonstração.
-   Os checklists são roteiros de observação para acompanhamento,
+   Os protocolos do app são roteiros de observação para acompanhamento,
    não instrumentos padronizados ou validados. */
 
 const AREAS = {
@@ -97,6 +97,20 @@ const ATIVIDADES = {
 
 const NOTAS_RAPIDAS = ['Chegou bem regulado', 'Chegou agitado', 'Precisou de pausas', 'Boa adesão às atividades', 'Resistência no início', 'Responsável participou', 'Usou CAA espontaneamente', 'Generalizou fora da atividade', 'Sono ruim segundo a família', 'Encerrou bem'];
 
+// Tipos de agendamento, na ordem do acompanhamento.
+const TIPOS = { anamnese: 'Anamnese', avaliacao: 'Avaliação', devolutiva: 'Devolutiva', sessao: 'Sessão', reuniao: 'Reunião' };
+
+// Roteiro da anamnese (entrevista com a família): [grupo, [[chave, pergunta, exemplo]]]
+const ANAMNESE = [
+  ['Gestação e nascimento', [['gestacao', 'Gestação', 'Planejada? Intercorrências, medicações, pré-natal'], ['parto', 'Parto', 'Tipo de parto, semanas, peso ao nascer'], ['neonatal', 'Primeiros dias', 'UTI, icterícia, teste da orelhinha e do pezinho']]],
+  ['Desenvolvimento', [['motor', 'Motor', 'Quando sustentou a cabeça, sentou, engatinhou e andou'], ['linguagem', 'Linguagem', 'Balbucio, primeiras palavras, primeiras frases, compreensão'], ['esfincter', 'Controle dos esfíncteres', 'Desfralde de dia e de noite']]],
+  ['Saúde', [['doencas', 'Saúde geral', 'Doenças, internações, cirurgias, otites, alergias, medicações'], ['audicao', 'Audição e visão', 'Exames feitos, suspeitas da família'], ['sono', 'Sono', 'Horários, ronco, boca aberta, despertares'], ['alimentacao', 'Alimentação', 'Amamentação, mamadeira, chupeta, mastigação, seletividade']]],
+  ['Comportamento e rotina', [['brincar', 'Brincar e interação', 'Do que brinca, com quem, contato visual, interesse por outras crianças'], ['comportamento', 'Comportamento', 'Birras, medos, agitação, sensibilidade a sons e texturas'], ['rotina', 'Rotina', 'Quem cuida, tempo de tela, atividades da semana']]],
+  ['Escola', [['escola', 'Vida escolar', 'Adaptação, aprendizagem, relato dos professores']]],
+  ['Família', [['familia', 'Família', 'Com quem mora, irmãos, casos na família de atraso de fala, dificuldade escolar, TEA, TDAH']]],
+  ['Queixa e expectativas', [['queixa', 'Queixa da família', 'Quando percebeu, o que mais preocupa'], ['tratamentos', 'Atendimentos anteriores', 'Terapias, médicos, exames e laudos'], ['expectativas', 'Expectativas', 'O que a família espera do acompanhamento']]]
+];
+
 /* ---------- dados de demonstração (fictícios) ---------- */
 function gerarDemo() {
   let s = 7;
@@ -128,9 +142,10 @@ function gerarDemo() {
     P('Arthur Lima', anos(2, 7), 'M', 'Vanessa Lima', '11 98888-0007', 'Atraso de fala e respiração oral', 'F80.1', 'Fala poucas palavras, baba e dorme de boca aberta.', ['pr2'], { saude: 'Rinite alérgica. Avaliação otorrino pendente.' }),
     P('Sofia Rocha', anos(6, 9), 'F', 'Daniela Rocha', '11 98888-0008', 'TDAH (em acompanhamento médico)', 'F90.0', 'Desatenção, impulsividade e dificuldade para seguir regras.', ['pr3'], { serie: '1º ano', saude: 'Acompanha com neuropediatra.' }),
     P('Gael Pereira', anos(4, 8), 'M', 'Aline Pereira', '11 98888-0009', 'Transtorno do espectro autista (não verbal)', 'F84.0', 'Não verbal; usa CAA em implantação; seletividade alimentar.', ['pr1', 'pr3'], { convenio: 'Plano Vida Plena', saude: 'Seletividade alimentar importante.' }),
-    P('Isabela Martins', anos(5, 6), 'F', 'Tatiane Martins', '11 98888-0010', 'Avaliação agendada', '', 'Escola relatou trocas na fala.', ['pr2'], { status: 'espera' })
+    P('Isabela Martins', anos(5, 6), 'F', 'Tatiane Martins', '11 98888-0010', 'Em avaliação', '', 'Escola relatou trocas na fala.', ['pr2'], { serie: 'Infantil 3' }),
+    P('Lucas Barbosa', anos(3, 9), 'M', 'Priscila Barbosa', '11 98888-0011', 'Primeiro contato', '', 'Família procurou a clínica porque ele fala pouco e não forma frases.', ['pr1'], { status: 'espera' })
   ];
-  const [mig, hel, dav, lau, the, ali, art, sof, gae] = pacientes;
+  const [mig, hel, dav, lau, the, ali, art, sof, gae, isa, luc] = pacientes;
 
   // horários fixos semanais: [paciente, prof, diaSemana(1=seg), hora]
   const slots = [
@@ -155,7 +170,7 @@ function gerarDemo() {
       const hojeD = ymd(base) === ymd(d0);
       let status = passado ? (rnd() < 0.1 ? 'falta' : 'realizado') : (w === 0 && rnd() < 0.5 ? 'confirmado' : 'agendado');
       if (hojeD) status = 'confirmado';
-      const ag = { id: id('a'), pac: p.id, prof, data, hora, dur: 45, status, sala: prof === 'pr3' ? 'Sala 3' : (prof === 'pr1' ? 'Sala 1' : 'Sala 2'), obs: '' };
+      const ag = { id: id('a'), tipo: 'sessao', pac: p.id, prof, data, hora, dur: 45, status, sala: prof === 'pr3' ? 'Sala 3' : (prof === 'pr1' ? 'Sala 1' : 'Sala 2'), obs: '' };
       agenda.push(ag);
       // a última sessão realizada da Carla fica sem registro para aparecer o alerta
       if (status === 'realizado' && !(w === -1 && prof === 'pr3' && p === ali)) {
@@ -168,23 +183,33 @@ function gerarDemo() {
   agenda.filter(a => a.pac === sof.id && a.data < ymd(d0)).sort((a, b) => a.data < b.data ? 1 : -1).slice(0, 2).forEach(a => { a.status = 'falta'; });
   for (let i = sessoes.length - 1; i >= 0; i--) { const s2 = sessoes[i]; const a = agenda.find(x => x.id === s2.ag); if (a.status === 'falta') sessoes.splice(i, 1); }
 
+  // jornada de quem está chegando: anamnese, avaliação e devolutiva marcadas na agenda
+  const util = n => { const d = addD(n); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + (n < 0 ? -1 : 1)); return ymd(d); };
+  const AG = (p, prof, tipo, data, hora, dur, status, obs = '') => { const a = { id: id('a'), tipo, pac: p.id, prof, data, hora, dur, status, sala: prof === 'pr3' ? 'Sala 3' : (prof === 'pr1' ? 'Sala 1' : 'Sala 2'), obs }; agenda.push(a); return a; };
+  AG(isa, 'pr2', 'anamnese', util(-12), '11:00', 60, 'realizado', 'Entrevista com a mãe');
+  AG(isa, 'pr2', 'avaliacao', util(-5), '11:00', 45, 'realizado');
+  AG(isa, 'pr2', 'avaliacao', util(1), '11:00', 45, 'agendado', 'Concluir protocolos');
+  AG(isa, 'pr2', 'devolutiva', util(8), '11:00', 60, 'agendado', 'Apresentar avaliação e plano aos pais');
+  AG(luc, 'pr1', 'anamnese', util(3), '13:00', 60, 'agendado', 'Primeira conversa com a família');
+  [mig, hel, dav, lau, the, ali, art, sof, gae].forEach(p => AG(p, p.profs[0], 'anamnese', util(-118), '11:00', 60, 'realizado'));
+
   // metas
   const metas = [];
-  const M = (p, prof, area, texto, criterio, prog, status = 'andamento') => metas.push({ id: id('g'), pac: p.id, prof, area, texto, criterio, prazo: ymd(addD(60 + Math.floor(rnd() * 60))), status, progresso: prog, criado: ymd(addD(-80)) });
-  M(mig, 'pr1', 'fono', 'Fazer pedidos usando palavra ou CAA', '80% dos pedidos em 3 sessões seguidas', 55);
-  M(mig, 'pr3', 'psico', 'Fazer transições entre atividades sem crise', 'Até 1 desorganização por sessão em 4 sessões', 40);
+  const M = (p, prof, area, texto, criterio, prog, status = 'andamento', motivo = '') => metas.push({ id: id('g'), pac: p.id, prof, area, texto, criterio, prazo: ymd(addD(60 + Math.floor(rnd() * 60))), status, progresso: prog, criado: ymd(addD(-80)), origem: '', motivo });
+  M(mig, 'pr1', 'fono', 'Fazer pedidos usando palavra ou CAA', '80% dos pedidos em 3 sessões seguidas', 55, 'andamento', 'Na avaliação não fazia pedidos verbais; puxava o adulto pela mão.');
+  M(mig, 'pr3', 'psico', 'Fazer transições entre atividades sem crise', 'Até 1 desorganização por sessão em 4 sessões', 40, 'andamento', 'Crises em quase toda troca de atividade na avaliação.');
   M(mig, 'pr1', 'multi', 'Responder ao nome em casa, na escola e na clínica', 'Relato positivo da família e da escola', 35);
-  M(hel, 'pr1', 'fono', 'Combinar duas palavras com função comunicativa', '10 combinações diferentes por sessão', 70);
-  M(dav, 'pr2', 'fono', 'Produzir /s/ em início de palavra', '90% de acerto em palavras', 80);
-  M(dav, 'pr2', 'fono', 'Produzir /ɾ/ em encontros (prato, branco)', '80% de acerto em palavras', 30);
-  M(lau, 'pr2', 'fono', 'Segmentar palavras em sílabas e fonemas', '90% de acerto em lista de 20 palavras', 60);
+  M(hel, 'pr1', 'fono', 'Combinar duas palavras com função comunicativa', '10 combinações diferentes por sessão', 70, 'andamento', 'Usava só palavras isoladas na avaliação.');
+  M(dav, 'pr2', 'fono', 'Produzir /s/ em início de palavra', '90% de acerto em palavras', 80, 'andamento', 'Troca /s/ por /t/ em início de palavra (sapo → tapo).');
+  M(dav, 'pr2', 'fono', 'Produzir /ɾ/ em encontros (prato, branco)', '80% de acerto em palavras', 30, 'andamento', 'Omite o r dos encontros (prato → pato).');
+  M(lau, 'pr2', 'fono', 'Segmentar palavras em sílabas e fonemas', '90% de acerto em lista de 20 palavras', 60, 'andamento', 'Segmenta sílabas só com apoio; não identifica fonema inicial.');
   M(lau, 'pr3', 'psico', 'Reduzir ansiedade em situações de leitura', 'Lê em voz alta na sessão sem choro', 45);
-  M(the, 'pr1', 'fono', 'Usar fala suave e lenta em conversa', 'Redução de 50% dos bloqueios na amostra de fala', 50);
+  M(the, 'pr1', 'fono', 'Usar fala suave e lenta em conversa', 'Redução de 50% dos bloqueios na amostra de fala', 50, 'andamento', 'Bloqueios e repetições em cerca de 12% das sílabas da amostra.');
   M(the, 'pr3', 'psico', 'Participar de conversa em grupo', 'Relato da escola: fala em roda 2x por semana', 30);
-  M(ali, 'pr3', 'psico', 'Ficar na escola sem a mãe com estratégia de enfrentamento', '5 dias seguidos sem buscar a mãe', 65);
-  M(art, 'pr2', 'fono', 'Manter lábios fechados em repouso', 'Observado em 80% da sessão', 40);
-  M(sof, 'pr3', 'psico', 'Esperar a vez em jogos de regras', '3 jogos completos sem interromper', 55);
-  M(gae, 'pr1', 'fono', 'Usar a prancha de CAA para pedir', '20 pedidos por sessão com até ajuda parcial', 45);
+  M(ali, 'pr3', 'psico', 'Ficar na escola sem a mãe com estratégia de enfrentamento', '5 dias seguidos sem buscar a mãe', 65, 'andamento', 'Não conseguia ficar sem a mãe nem 15 minutos.');
+  M(art, 'pr2', 'fono', 'Manter lábios fechados em repouso', 'Observado em 80% da sessão', 40, 'andamento', 'Lábios entreabertos e língua baixa em repouso.');
+  M(sof, 'pr3', 'psico', 'Esperar a vez em jogos de regras', '3 jogos completos sem interromper', 55, 'andamento', 'Interrompia o jogo em média 4 vezes por partida.');
+  M(gae, 'pr1', 'fono', 'Usar a prancha de CAA para pedir', '20 pedidos por sessão com até ajuda parcial', 45, 'andamento', 'Sem forma de comunicação funcional para pedir.');
   M(gae, 'pr3', 'psico', 'Tolerar novos alimentos à mesa (com a família)', 'Aceita 3 alimentos novos no prato', 25);
   M(hel, 'pr1', 'fono', 'Nomear 50 figuras do cotidiano', '50 palavras no inventário', 100, 'atingida');
 
@@ -205,8 +230,34 @@ function gerarDemo() {
     const ap = aplicacoes.filter(a => a.pac === p.id && a.modelo === mid);
     for (let k = 1; k < ap.length; k++) for (const key in ap[k].resp) ap[k].resp[key] = Math.max(ap[k].resp[key], ap[k - 1].resp[key]);
   }
+  // Isabela: primeira aplicação na avaliação desta semana
+  { const m = modelos.find(x => x.id === 'm-sons'), resp = {}; m.grupos.flatMap(g => g.itens).forEach((it, i) => resp[it.id] = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 3, 2, 1, 2, 3, 1, 1, 2, 0, 1, 0, 0][i] ?? 2); aplicacoes.push({ id: id('c'), pac: isa.id, modelo: 'm-sons', prof: 'pr2', data: util(-5), resp, obs: 'Avaliação inicial. Trocas nas fricativas e omissão de r em encontros.' }); }
+  // de onde veio cada meta: o protocolo da mesma área aplicado ao paciente
+  for (const g of metas) { const ap = aplicacoes.find(a => a.pac === g.pac && (modelos.find(m => m.id === a.modelo).area === g.area)); if (ap && g.motivo) g.origem = ap.modelo; else if (g.motivo) g.origem = 'clinica'; }
   // reavaliação vencida para um caso (alerta)
   aplicacoes.filter(a => a.pac === sof.id).forEach((a, i) => { a.data = ymd(addD(-200 + i * 50)); });
+
+  // protocolos aplicados fora do app (padronizados, em papel)
+  const protExt = [
+    { id: id('x'), pac: dav.id, prof: 'pr2', data: ymd(addD(-84)), nome: 'Avaliação fonológica (prova de nomeação)', resultado: 'Processos fonológicos ativos: frontalização de fricativas e redução de encontro consonantal. Inteligibilidade baixa para pessoas de fora.' },
+    { id: id('x'), pac: mig.id, prof: 'pr3', data: ymd(addD(-90)), nome: 'Entrevista de rastreio de autismo com a família', resultado: 'Resultado de risco alto. Família já tinha laudo do neuropediatra; usado para orientar o plano.' }
+  ];
+  metas.filter(g => g.pac === dav.id && g.area === 'fono').forEach(g => g.origem = 'ext:' + protExt[0].id);
+
+  // anamneses (entrevista com a família)
+  const anamneses = [mig, hel, dav, lau, the, ali, sof, gae, isa].map(p => ({ id: id('n'), pac: p.id, prof: p.profs[0], data: p === isa ? util(-12) : util(-118), informante: `${p.responsaveis[0].nome} (mãe)`,
+    r: { parto: pick(['Cesárea, 39 semanas, sem intercorrências.', 'Parto normal, 40 semanas, 3,2 kg.', 'Cesárea, 37 semanas, ficou 2 dias em observação.']), motor: pick(['Sentou aos 6 meses e andou com 1 ano e 1 mês.', 'Andou com 1 ano e 3 meses, sem atrasos relatados.']), linguagem: p === mig || p === gae ? 'Balbuciou pouco; primeiras palavras perto dos 2 anos e depois parou de falar algumas.' : pick(['Primeiras palavras com 1 ano e 2 meses; frases depois dos 3 anos.', 'Falou as primeiras palavras com 1 ano; família acha a fala "enrolada".']), sono: pick(['Dorme bem, das 21h às 7h.', 'Acorda à noite; ronca às vezes.', 'Dorme de boca aberta.']), alimentacao: p === gae ? 'Seletividade importante: aceita poucos alimentos, sempre da mesma marca.' : pick(['Mamou no peito até 1 ano. Come de tudo.', 'Usou chupeta até os 3 anos. Prefere alimentos pastosos.']), escola: p.serie ? `Está no ${p.serie}. ${pick(['Professora relata que participa pouco nas rodas.', 'Adaptação tranquila.', 'Escola pediu avaliação.'])}` : '', familia: pick(['Mora com os pais e um irmão mais velho.', 'Mora com a mãe e a avó. Tio teve atraso de fala.', 'Filha única; pai trabalha em outra cidade durante a semana.']), queixa: p.queixa, expectativas: pick(['Que consiga se comunicar melhor na escola.', 'Que fique mais tranquilo e independente.', 'Entender o que está acontecendo e saber como ajudar em casa.']) } }));
+
+  // devolutivas: família conheceu avaliação e plano (Theo ainda não, para mostrar a etapa pendente)
+  const devolutivas = [mig, hel, dav, lau, ali, art, sof, gae].map(p => ({ id: id('d'), pac: p.id, prof: p.profs[0], data: ymd(addD(-76)), participantes: `${p.responsaveis[0].nome} e equipe`,
+    texto: `Apresentamos os resultados da avaliação e as metas do plano terapêutico.\n\nQueixa da família: ${p.queixa}`, acordo: pick(['2 sessões por semana. Família vai reforçar as orientações em casa e trazer o retorno da escola.', '1 sessão por semana e reavaliação em 3 meses. Mãe vai manter o caderno de rotina.']) }));
+
+  // planejamento da semana (alguns já feitos para aparecer no modo sessão)
+  const seg = (() => { const d = new Date(d0); d.setDate(d.getDay() === 0 ? d.getDate() + 1 : d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); })();
+  const planos = [
+    { id: id('w'), pac: mig.id, prof: 'pr1', semana: seg, metas: metas.filter(g => g.pac === mig.id && g.area !== 'psico' && g.status === 'andamento').map(g => g.id), texto: 'Começar com a rotina visual (combinado com a psico). Prancha com 6 figuras de pedidos. Bolhas de sabão para pedir "mais".' },
+    { id: id('w'), pac: dav.id, prof: 'pr2', semana: seg, metas: metas.filter(g => g.pac === dav.id && g.texto.includes('/s/')).map(g => g.id), texto: '/s/ em frases curtas com o jogo da memória. O /ɾ/ fica para a próxima semana.' }
+  ];
 
   const equipe = [
     { id: id('e'), pac: mig.id, prof: 'pr3', data: ymd(addD(-6)), texto: 'Miguel está mais regulado quando a sessão começa com a rotina visual. Sugiro usarmos o mesmo quadro na fono.' },
@@ -218,7 +269,7 @@ function gerarDemo() {
     { id: id('f'), pac: mig.id, prof: 'pr3', data: ymd(addD(-12)), itens: ['o11', 'o14'], texto: '' },
     { id: id('f'), pac: dav.id, prof: 'pr2', data: ymd(addD(-7)), itens: ['o5'], texto: 'Figuras do /s/ estão na pasta do Davi.' }
   ];
-  return { v: 1, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, demo: true };
+  return { v: 2, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, anamneses, protExt, devolutivas, planos, demo: true };
 }
 
 function clonarModelo(m) {

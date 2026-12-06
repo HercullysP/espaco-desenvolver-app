@@ -103,34 +103,36 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;padding:24px}
 </div></header>
 
 <main class="wrap">
-  <nav class="toc" aria-label="Seções"><a class="chip" href="#novo">Paciente novo</a><a class="chip" href="#dia">Dia de atendimento</a><a class="chip" href="#mapa">Mapa completo</a><a class="chip" href="#sozinho">O que o app faz sozinho</a><a class="chip" href="#proxima">Próxima versão</a></nav>
+  <nav class="toc" aria-label="Seções"><a class="chip" href="#novo">Caminho do paciente</a><a class="chip" href="#dia">Semana de atendimento</a><a class="chip" href="#mapa">Mapa completo</a><a class="chip" href="#sozinho">O que o app faz sozinho</a><a class="chip" href="#proxima">Próxima versão</a></nav>
 
   <section id="novo">
-    <h2>1. Quando chega um paciente novo</h2>
-    <p class="lead">Do cadastro à linha de base: em poucos minutos a criança já tem agenda, avaliação inicial e metas.</p>
-    <ol class="flow" style="--n:5">
-      <li style="--c:var(--brand)"><span class="n">1</span><b>Cadastrar</b><p>Nome, nascimento, responsáveis e telefone, escola, convênio, hipótese diagnóstica, queixa e cuidados de saúde.</p><span class="where">Novo → Paciente</span></li>
-      <li style="--c:#2b8fbd"><span class="n">2</span><b>Vincular profissionais</b><p>Marque quem vai atender (fono, psico ou as duas). Isso define em quais agendas e listas a criança aparece.</p><span class="where">No próprio cadastro</span></li>
-      <li style="--c:#b8861f"><span class="n">3</span><b>Agendar</b><p>Escolha dia, horário, sala e duração. Use "Repetir toda semana" para lançar várias semanas de uma vez.</p><span class="where">Ficha → Agendar</span></li>
-      <li style="--c:#e64c6c"><span class="n">4</span><b>Aplicar checklist inicial</b><p>Cria a linha de base. As próximas aplicações mostram a evolução em gráfico.</p><span class="where">Ficha → Checklists</span></li>
-      <li style="--c:var(--psico)"><span class="n">5</span><b>Definir metas</b><p>Metas com critério de alcance e prazo. Metas "Equipe" são compartilhadas entre fono e psico.</p><span class="where">Ficha → Metas</span></li>
+    <h2>1. O caminho de cada paciente</h2>
+    <p class="lead">É o mesmo caminho na fono, na psicologia e na ABA. Na ficha, o Resumo mostra em que etapa a criança está e qual é o próximo passo.</p>
+    <ol class="flow" style="--n:6">
+      <li style="--c:var(--brand)"><span class="n">1</span><b>Primeiro contato</b><p>Cadastro da criança e dos responsáveis. Marque na agenda um atendimento do tipo "Anamnese".</p><span class="where">Novo → Paciente / Agendamento</span></li>
+      <li style="--c:#2b8fbd"><span class="n">2</span><b>Anamnese</b><p>Entrevista com a família: gestação, desenvolvimento, saúde, rotina, escola, família e a queixa. O roteiro já vem pronto.</p><span class="where">Ficha → Anamnese</span></li>
+      <li style="--c:#b8861f"><span class="n">3</span><b>Avaliação com protocolos</b><p>Aplique os protocolos conforme a necessidade e a idade. Protocolos em papel ou padronizados: registre o resultado.</p><span class="where">Ficha → Protocolos</span></li>
+      <li style="--c:#e64c6c"><span class="n">4</span><b>Plano terapêutico</b><p>As dificuldades encontradas viram metas. Cada meta guarda de qual protocolo veio e o que foi observado.</p><span class="where">Comparar itens → tocar na dificuldade</span></li>
+      <li style="--c:var(--psico)"><span class="n">5</span><b>Devolutiva</b><p>Reunião com a família. O app monta o texto com os resultados e as metas; anote os combinados.</p><span class="where">Ficha → Plano terapêutico</span></li>
+      <li style="--c:var(--ok)"><span class="n">6</span><b>Sessões</b><p>Começa a terapia. Cada alvo da sessão é uma meta do plano, e o porquê dela aparece junto.</p><span class="where">Modo sessão</span></li>
     </ol>
   </section>
 
   <section id="dia">
-    <h2>2. Um dia de atendimento</h2>
-    <p class="lead">O caminho que cada profissional faz no tablet, do momento em que entra até a sessão ficar registrada.</p>
-    <ol class="flow" style="--n:5">
+    <h2>2. A semana de atendimento</h2>
+    <p class="lead">Uma vez por semana a profissional revisa cada paciente e decide o que aplicar. Depois, cada sessão já abre organizada.</p>
+    <ol class="flow" style="--n:6">
       <li style="--c:var(--brand)"><span class="n">1</span><b>Entrar</b><p>Toque no seu nome e digite o PIN. Depois de 15 minutos sem uso, o app bloqueia sozinho.</p><span class="where">Tela de entrada</span></li>
-      <li style="--c:#2b8fbd"><span class="n">2</span><b>Ver o dia</b><p>Próximo atendimento em destaque, com as metas da criança e o resumo da última sessão, mais os alertas.</p><span class="where">Início</span></li>
-      <li style="--c:#b8861f"><span class="n">3</span><b>Iniciar sessão</b><p>Abre o modo sessão com cronômetro. Também dá para iniciar pela Agenda ou pela ficha.</p><span class="where">Início → Iniciar sessão</span></li>
-      <li style="--c:#e64c6c"><span class="n">4</span><b>Registrar durante a sessão</b><p>Conte acerto, com ajuda e erro em cada alvo. Marque participação e regulação, atividades e escreva a evolução.</p><span class="where">Modo sessão</span></li>
-      <li style="--c:var(--ok)"><span class="n">5</span><b>Encerrar e salvar</b><p>O registro vai para a Evolução, o atendimento vira "Realizado" e o progresso das metas é atualizado.</p><span class="where">Encerrar e salvar</span></li>
+      <li style="--c:#2b8fbd"><span class="n">2</span><b>Planejar a semana</b><p>Veja as últimas sessões e o resultado de cada meta, marque o que já foi atingido e escolha o que trabalhar.</p><span class="where">Início → Planejamento da semana</span></li>
+      <li style="--c:#b8861f"><span class="n">3</span><b>Ver o dia</b><p>Próximo atendimento em destaque, com as metas e o resumo da última sessão, mais os alertas.</p><span class="where">Início</span></li>
+      <li style="--c:#e64c6c"><span class="n">4</span><b>Iniciar sessão</b><p>Abre com o que foi planejado e só as metas escolhidas para a semana como alvos.</p><span class="where">Início → Iniciar sessão</span></li>
+      <li style="--c:var(--psico)"><span class="n">5</span><b>Registrar</b><p>Conte acerto, com ajuda e erro em cada alvo. Marque participação, atividades e escreva a evolução.</p><span class="where">Modo sessão</span></li>
+      <li style="--c:var(--ok)"><span class="n">6</span><b>Encerrar e salvar</b><p>O registro vai para a Evolução, o atendimento vira "Realizado" e o progresso das metas é atualizado.</p><span class="where">Encerrar e salvar</span></li>
     </ol>
     <div class="after">
       <div><b>Orientar a família</b><p>Escolha orientações prontas, revise a mensagem e envie pelo WhatsApp do responsável. Fica no histórico.</p><span class="where" style="display:inline-block;margin-top:8px;font-size:12.5px;font-weight:800">Ficha → Família</span></div>
       <div><b>Combinar com a equipe</b><p>Deixe recados para a outra profissional sobre o mesmo paciente: o que funcionou, relatos da escola.</p><span class="where" style="display:inline-block;margin-top:8px;font-size:12.5px;font-weight:800">Ficha → Equipe</span></div>
-      <div><b>Gerar relatório</b><p>Escolha o período e a área. Sai pronto com frequência, metas, checklists e síntese, para imprimir ou copiar.</p><span class="where" style="display:inline-block;margin-top:8px;font-size:12.5px;font-weight:800">Ficha → Relatório</span></div>
+      <div><b>Gerar relatório</b><p>Escolha o período e a área. Sai pronto com frequência, metas com o porquê, protocolos e síntese, para imprimir ou copiar.</p><span class="where" style="display:inline-block;margin-top:8px;font-size:12.5px;font-weight:800">Ficha → Relatório</span></div>
     </div>
   </section>
 
@@ -145,15 +147,15 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;padding:24px}
       <div class="vline"></div>
     </div>
     <div class="branches">
-      <div class="br" style="--c:#1fb3a3"><h3>Início<small>visão do dia</small></h3><ul><li>Próximo atendimento com metas e última sessão</li><li>Iniciar sessão ou abrir ficha</li><li>Pacientes ativos, atendimentos da semana e presença</li><li>Lista de hoje</li><li>Alertas (toque para resolver)</li></ul></div>
-      <div class="br" style="--c:#2b8fbd"><h3>Agenda<small>semana de segunda a sábado</small></h3><ul><li>Avançar ou voltar semanas; "Hoje"</li><li>Ver minha agenda, a da clínica toda ou de uma profissional</li><li>Tocar num horário vazio para agendar</li><li>Repetir por 4 a 24 semanas, com aviso de conflito</li><li>Tocar num atendimento: mudar status, editar, excluir, abrir ficha, iniciar sessão ou registrar evolução</li></ul></div>
+      <div class="br" style="--c:#1fb3a3"><h3>Início<small>visão do dia</small></h3><ul><li>Próximo atendimento com metas e última sessão</li><li>Iniciar sessão ou abrir ficha</li><li>Pacientes ativos, atendimentos da semana e presença</li><li>Lista de hoje</li><li>Planejamento da semana: pacientes ainda sem plano</li><li>Alertas (toque para resolver)</li></ul></div>
+      <div class="br" style="--c:#2b8fbd"><h3>Agenda<small>semana de segunda a sábado</small></h3><ul><li>Avançar ou voltar semanas; "Hoje"</li><li>Ver minha agenda, a da clínica toda ou de uma profissional</li><li>Tocar num horário vazio para agendar</li><li>Tipo: anamnese, avaliação, devolutiva, sessão ou reunião</li><li>Repetir por 4 a 24 semanas, com aviso de conflito</li><li>Tocar num atendimento: mudar status, editar, excluir, abrir ficha; o botão principal abre a tela do tipo (sessão, anamnese, protocolo ou devolutiva)</li></ul></div>
       <div class="br" style="--c:#e64c6c"><h3>Pacientes<small>busca e ficha completa</small></h3><ul><li>Buscar por nome, responsável ou hipótese</li><li>Filtros: meus, fono, psico, lista de espera, alta</li><li>Novo paciente; editar ou excluir</li></ul>
-        <div class="sub"><b>Ficha do paciente (7 abas)</b><ol><li>Resumo</li><li>Evolução (registrar sessão)</li><li>Checklists (aplicar, reaplicar, comparar itens)</li><li>Metas (criar, editar, progresso)</li><li>Família (orientações por WhatsApp)</li><li>Equipe (recados entre fono e psico)</li><li>Relatório (imprimir ou copiar)</li></ol></div></div>
-      <div class="br" style="--c:#b8861f"><h3>Checklists<small>modelos de avaliação</small></h3><ul><li>8 modelos prontos de fono, psico e equipe</li><li>Ver os itens de cada modelo</li><li>Duplicar um modelo para adaptar</li><li>Criar o modelo da clínica (um item por linha, grupos com #)</li><li>Editar ou excluir os modelos da clínica</li></ul></div>
-      <div class="br" style="--c:#9a5aa6"><h3>Ajustes<small>configuração da clínica</small></h3><ul><li>Nome da clínica, salas e intervalo de reaplicação dos checklists</li><li>Profissionais: nome, área, registro, cor na agenda e PIN</li><li>Cópia de segurança: baixar, copiar e restaurar</li><li>Recarregar a demonstração ou começar do zero</li></ul></div>
+        <div class="sub"><b>Ficha do paciente (8 abas)</b><ol><li>Resumo (etapas e próximo passo)</li><li>Anamnese (entrevista com a família)</li><li>Protocolos (aplicar, comparar, resultados externos; dificuldades viram metas)</li><li>Plano terapêutico (metas com o porquê, devolutiva e planejamento da semana)</li><li>Evolução (registrar sessão)</li><li>Família (orientações por WhatsApp)</li><li>Equipe (recados entre fono e psico)</li><li>Relatório (imprimir ou copiar)</li></ol></div></div>
+      <div class="br" style="--c:#b8861f"><h3>Protocolos<small>avaliação e acompanhamento</small></h3><ul><li>8 protocolos prontos de fono, psico e equipe</li><li>Ver os itens de cada protocolo</li><li>Duplicar um protocolo para adaptar</li><li>Cadastrar os protocolos da clínica, inclusive de ABA (um item por linha, grupos com #)</li><li>Editar ou excluir os protocolos da clínica</li></ul></div>
+      <div class="br" style="--c:#9a5aa6"><h3>Ajustes<small>configuração da clínica</small></h3><ul><li>Nome da clínica, salas e intervalo de reaplicação dos protocolos</li><li>Profissionais: nome, área, registro, cor na agenda e PIN</li><li>Cópia de segurança: baixar, copiar e restaurar</li><li>Recarregar a demonstração ou começar do zero</li></ul></div>
     </div>
     <div class="ses">
-      <div class="br" style="--c:var(--side)"><h3>Modo sessão<small>abre do Início, da Agenda ou da ficha</small></h3><ul><li>Cronômetro com pausa</li><li>Alvos: acerto, com ajuda, erro, desfazer e % na hora</li><li>Adicionar alvo livre</li><li>Progresso da meta (+5% / −5%)</li><li>Participação e regulação de 1 a 5</li><li>Atividades, frases rápidas e evolução</li><li>Orientação para casa</li></ul></div>
+      <div class="br" style="--c:var(--side)"><h3>Modo sessão<small>abre do Início, da Agenda ou da ficha</small></h3><ul><li>O que foi planejado para a semana, no topo</li><li>Cronômetro com pausa</li><li>Alvos: acerto, com ajuda, erro, desfazer e % na hora</li><li>Adicionar alvo livre</li><li>Progresso da meta (+5% / −5%)</li><li>Participação e regulação de 1 a 5</li><li>Atividades, frases rápidas e evolução</li><li>Orientação para casa</li></ul></div>
       <div class="feeds"><b>Ao salvar a sessão, o app atualiza sozinho:</b><ul><li><b>Evolução</b> do paciente: novo registro com alvos, notas e orientação para casa.</li><li><b>Agenda:</b> o atendimento passa para "Realizado".</li><li><b>Metas:</b> o progresso ajustado na sessão.</li><li><b>Resumo e relatório:</b> passam a mostrar a nova sessão.</li><li><b>Próxima sessão:</b> a profissional vê o resumo desta logo ao abrir.</li></ul></div>
     </div>
   </section>
@@ -162,7 +164,8 @@ footer{color:var(--muted);font-size:13.5px;text-align:center;padding:24px}
     <h2>4. O que o app faz sozinho</h2>
     <p class="lead">Avisos que aparecem no Início, em "Atenção", para nada passar despercebido.</p>
     <div class="auto">
-      <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9zM9 5H5v16h14V5h-4M8.5 13l2.5 2.5 4.5-5"/></svg><span><b>Checklist vencido</b><p>Quando passa o intervalo definido em Ajustes (padrão de 90 dias) desde a última aplicação.</p></span></div>
+      <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4H9zM9 5H5v16h14V5h-4M8.5 13l2.5 2.5 4.5-5"/></svg><span><b>Protocolo vencido</b><p>Quando passa o intervalo definido em Ajustes (padrão de 90 dias) desde a última aplicação.</p></span></div>
+      <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span><b>Próximo passo</b><p>Criança sem anamnese, sem avaliação, sem plano ou sem devolutiva à família.</p></span></div>
       <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2v.1"/></svg><span><b>Duas faltas seguidas</b><p>Sugere contatar o responsável.</p></span></div>
       <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg><span><b>Evolução pendente</b><p>Atendimento marcado como realizado sem registro da sessão.</p></span></div>
       <div><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3.5 2"/></svg><span><b>Status esquecido</b><p>Atendimento que já passou e ainda está como agendado ou confirmado.</p></span></div>
