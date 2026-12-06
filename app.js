@@ -7,7 +7,10 @@ if (!S || !S.v) S = gerarDemo();
 if (S.clinica && S.clinica.nome === 'Clínica Crescer') S.clinica.nome = 'Clínica Espaço Desenvolver';
 // versão 2: anamnese, protocolos externos, devolutiva e planejamento semanal
 if ((S.v || 1) < 2) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 2; }
+// versão 3: tipo de ajuda, fatores do dia, fases e critério de aquisição
+if (S.v < 3) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 3; }
 ['anamneses', 'protExt', 'devolutivas', 'planos'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
+if (!S.clinica.crit) S.clinica.crit = { pct: 80, n: 3 };
 const LISTAS = ['agenda', 'sessoes', 'aplicacoes', 'metas', 'equipe', 'familia', 'anamneses', 'protExt', 'devolutivas', 'planos'];
 let avisouSave = false;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { if (!avisouSave && typeof document !== 'undefined' && document.body) { avisouSave = true; setTimeout(() => toast('Este navegador não permite salvar: as alterações valem só até fechar a página'), 500); } } };
@@ -73,6 +76,34 @@ function origemTxt(g) {
   if (o.startsWith('ext:')) { const x = S.protExt.find(e => 'ext:' + e.id === o); return x ? x.nome : 'Protocolo'; }
   return modelo(o)?.nome || '';
 }
+/* ---- fases, critério de aquisição e desempenho ---- */
+const FASE_N = Object.fromEntries(FASES);
+const faseDe = g => g.status === 'atingida' ? 'adquirido' : (g.fase || 'intervencao');
+const faseTag = g => { const f = faseDe(g); return `<span class="tag fase f-${f}">${FASE_N[f]}</span>`; };
+const proxFase = f => (FASES[FASES.findIndex(x => x[0] === f) + 1] || [])[0];
+const critDe = g => ({ pct: g.critPct || S.clinica.crit.pct, n: g.critN || S.clinica.crit.n });
+const totT = t => t.a + t.h + t.e;
+const indep = t => totT(t) ? Math.round(t.a / totT(t) * 100) : null;
+const ajTxt = aj => AJUDAS.filter(([k]) => aj?.[k]).map(([k, , s]) => `${s} ${aj[k]}`).join(' · ');
+// registros de uma meta em todas as sessões, do mais antigo para o mais recente
+const regMeta = gid => S.sessoes.filter(s => (s.alvos || []).some(a => a.meta === gid && totT(a))).sort((a, b) => a.data < b.data ? -1 : 1).map(s => ({ ...s.alvos.find(a => a.meta === gid), data: s.data, fatores: s.fatores || [] }));
+function critStatus(g) {
+  const f = faseDe(g); if (!['intervencao', 'manutencao', 'generalizacao'].includes(f)) return null;
+  const c = critDe(g), r = regMeta(g.id).filter(x => !g.faseDesde || x.data > g.faseDesde);
+  let seq = 0; for (let i = r.length - 1; i >= 0 && indep(r[i]) >= c.pct; i--) seq++;
+  return { ok: seq >= c.n, seq: Math.min(seq, c.n), c, prox: proxFase(f), n: r.length };
+}
+function critHtml(g, botao = true) {
+  const st = critStatus(g); if (!st) return '';
+  if (st.ok) return `<div class="crit ok">${icon('check')}<span><b>Critério cumprido:</b> ${st.c.pct}% ou mais sem ajuda em ${st.c.n} sessões seguidas.</span>${botao ? `<button class="btn sm pri" data-a="avancar" data-id="${g.id}">Avançar para ${FASE_N[st.prox]}</button>` : ''}</div>`;
+  return `<div class="crit"><span class="dots">${Array.from({ length: st.c.n }, (_, i) => `<i class="${i < st.seq ? 'on' : ''}"></i>`).join('')}</span><span>${st.seq} de ${st.c.n} sessões seguidas com ${st.c.pct}% ou mais sem ajuda</span></div>`;
+}
+function avancarMeta(id) {
+  const g = S.metas.find(x => x.id === id), nx = proxFase(faseDe(g)); if (!nx) return;
+  g.fase = nx; g.faseDesde = hoje();
+  if (nx === 'adquirido') { g.status = 'atingida'; g.progresso = 100; } else g.progresso = Math.max(g.progresso, { manutencao: 70, generalizacao: 85 }[nx] || g.progresso);
+  save(); toast(nx === 'adquirido' ? 'Meta adquirida' : `Meta em ${FASE_N[nx].toLowerCase()}`);
+}
 function marcarRealizado(pid, tipo, agId) {
   const a = agId ? S.agenda.find(x => x.id === agId) : S.agenda.find(x => x.pac === pid && x.prof === UI.me && tipoAg(x) === tipo && x.data === hoje() && ['agendado', 'confirmado'].includes(x.status));
   if (a && a.data <= hoje()) a.status = 'realizado';
@@ -90,13 +121,48 @@ const IC = {
   chart: 'M4 4v16h16M8 15l3.5-4 3 3L20 8', heart: 'M12 20s-7.5-4.5-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.5 12 20 12 20z', edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', print: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z', book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
   alert: 'M12 3.5 2.5 20h19zM12 10v4.5M12 17.2v.1', star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z', down: 'M12 3v12M7 10l5 5 5-5M4 20h16', up: 'M12 16V4M7 9l5-5 5 5M4 20h16',
-  pause: 'M8 5v14M16 5v14', undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', whats: 'M4 20l1.3-4A8 8 0 1 1 8 18.7zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-1.8-1.8l.8-1-1-2z'
+  pause: 'M8 5v14M16 5v14', mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7', undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', whats: 'M4 20l1.3-4A8 8 0 1 1 8 18.7zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-1.8-1.8l.8-1-1-2z'
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 
 let toastT;
 function toast(msg) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
 async function copiar(txt) { try { await navigator.clipboard.writeText(txt); toast('Copiado'); } catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.append(ta); ta.select(); try { document.execCommand('copy'); toast('Copiado'); } catch (e2) { toast('Selecione e copie o texto manualmente'); } ta.remove(); } }
+
+/* ================= ditado por voz ================= */
+// Usa o reconhecimento de fala do navegador (Chrome/Android). Precisa de internet.
+const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+let REC = null, recBtn = null;
+function vozInit() {
+  if (!SR) return;
+  document.querySelectorAll('textarea:not([data-voz]):not([readonly])').forEach(ta => {
+    ta.dataset.voz = '1';
+    const w = document.createElement('span'); w.className = 'vozw'; ta.before(w); w.append(ta);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mic'; b.dataset.a = 'voz'; b.title = 'Ditar por voz'; b.setAttribute('aria-label', 'Ditar por voz'); b.innerHTML = icon('mic'); w.append(b);
+  });
+}
+function vozParar() { try { REC && REC.stop(); } catch (e) {} }
+function voz(btn) {
+  const ta = btn.parentElement.querySelector('textarea');
+  if (REC) { const mesmo = recBtn === btn; vozParar(); if (mesmo) return; }
+  const r = new SR(); r.lang = 'pt-BR'; r.continuous = true; r.interimResults = false;
+  r.onresult = e => {
+    if (!ta.isConnected) { vozParar(); return; }
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (!e.results[i].isFinal) continue;
+      let t = e.results[i][0].transcript.trim(); if (!t) continue;
+      const v = ta.value.replace(/\s+$/, '');
+      if (!v || /[.!?:\n]$/.test(v)) t = t.charAt(0).toUpperCase() + t.slice(1);
+      ta.value = v ? v + (/\n$/.test(ta.value) ? '' : ' ') + t : t;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+  r.onerror = e => toast({ 'not-allowed': 'Permita o uso do microfone para ditar', 'service-not-allowed': 'Permita o uso do microfone para ditar', network: 'O ditado precisa de internet', 'no-speech': 'Não ouvi nada. Toque no microfone e fale.', 'audio-capture': 'Microfone não encontrado' }[e.error] || 'Não foi possível ditar agora');
+  r.onend = () => { btn.classList.remove('on'); btn.setAttribute('aria-label', 'Ditar por voz'); if (REC === r) { REC = null; recBtn = null; } };
+  try { r.start(); } catch (e) { toast('Não foi possível ditar agora'); return; }
+  REC = r; recBtn = btn; btn.classList.add('on'); btn.setAttribute('aria-label', 'Parar ditado'); toast('Pode falar. Toque de novo no microfone para parar.');
+}
+if (SR && typeof MutationObserver !== 'undefined') { let vt; new MutationObserver(() => { clearTimeout(vt); vt = setTimeout(vozInit, 30); }).observe(document.documentElement, { childList: true, subtree: true }); }
 
 /* ================= modal ================= */
 let modalCb = {};
@@ -110,7 +176,7 @@ function modal({ titulo, corpo, rodape = '', wide = false, ok = null }) {
   const f = bg.querySelector('input:not([type=checkbox]):not([type=radio]),select,textarea'); if (f && window.innerWidth > 900) f.focus();
   return bg;
 }
-function fecharModal() { $('#mbg')?.remove(); modalCb = {}; }
+function fecharModal() { if ($('#mbg')) vozParar(); $('#mbg')?.remove(); modalCb = {}; }
 function confirmar(msg, okTxt, fn, perigo = true) {
   modal({ titulo: 'Confirmar', corpo: `<p>${esc(msg)}</p>`, rodape: `<button class="btn" data-a="mclose">Voltar</button><button class="btn ${perigo ? 'danger' : 'pri'}" data-a="mok">${esc(okTxt)}</button>`, ok: fn });
 }
@@ -175,6 +241,7 @@ function alertas() {
       const ult = apsDe(p.id, mid).at(-1); const d = diffDays(ult.data, t);
       if (d > dias) out.push({ tipo: 'warn', pid: p.id, txt: `<b>${esc(p.nome)}</b>: reaplicar o protocolo "${esc(m.nome)}"`, sub: `Última aplicação há ${d} dias (intervalo da clínica: ${dias}).` });
     }
+    for (const g of S.metas.filter(g => g.pac === p.id && g.status === 'andamento' && (g.prof === UI.me || g.area === me().area))) { const st = critStatus(g); if (st?.ok) out.push({ tipo: 'info', pid: p.id, txt: `<b>${esc(p.nome)}</b> cumpriu o critério: ${esc(g.texto)}`, sub: `${st.c.pct}% sem ajuda em ${st.c.n} sessões seguidas. Avalie passar para ${FASE_N[st.prox].toLowerCase()} no planejamento.`, ic: 'star' }); }
     const passados = S.agenda.filter(a => a.pac === p.id && a.data < t && a.status !== 'cancelado').sort((a, b) => a.data < b.data ? 1 : -1);
     if (passados.length >= 2 && passados[0].status === 'falta' && passados[1].status === 'falta') out.push({ tipo: 'bad', pid: p.id, txt: `<b>${esc(p.nome)}</b>: 2 faltas seguidas`, sub: `Vale contatar ${esc(p.responsaveis[0]?.nome || 'o responsável')}.` });
     const n = pd(p.nasc), prox = new Date(new Date().getFullYear(), n.getMonth(), n.getDate()); const dd = Math.round((prox - pd(t)) / 864e5);
@@ -397,7 +464,7 @@ function tResumo(p) {
   const ag = S.agenda.filter(a => a.pac === p.id && a.data < t && a.data >= addDays(t, -90));
   const re = ag.filter(a => a.status === 'realizado').length, fa = ag.filter(a => a.status === 'falta').length;
   return `${jornadaHtml(p)}<div class="grid2"><div class="stack">
-   <div class="card"><div class="sec-h"><h3 style="margin:0">Metas em andamento</h3><button class="btn sm" data-a="tab" data-t="metas">Ver todas</button></div>${metas.length ? metas.map(g => `<div class="goal"><div class="row sp"><span>${areaTag(g.area)} ${esc(g.texto)}</span><b>${g.progresso}%</b></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div></div>`).join('') : '<div class="empty">Nenhuma meta definida.</div>'}</div>
+   <div class="card"><div class="sec-h"><h3 style="margin:0">Metas em andamento</h3><button class="btn sm" data-a="tab" data-t="metas">Ver todas</button></div>${metas.length ? metas.map(g => `<div class="goal"><div class="row sp"><span>${areaTag(g.area)} ${esc(g.texto)} ${faseTag(g)}${critStatus(g)?.ok ? ' <span class="tag ok">critério cumprido</span>' : ''}</span><b>${g.progresso}%</b></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div></div>`).join('') : '<div class="empty">Nenhuma meta definida.</div>'}</div>
    <div class="card"><div class="sec-h"><h3 style="margin:0">Protocolos</h3><button class="btn sm" data-a="tab" data-t="checklists">Abrir</button></div>${mids.length ? `<div class="list">${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid), v = aps.map(a => pctAp(a, m)); const dl = v.length > 1 ? v.at(-1) - v[0] : 0; return `<button class="li" data-a="verCk" data-m="${mid}"><span class="b"><b>${esc(m.nome)}</b><span class="small muted">${aps.length} aplicaç${aps.length > 1 ? 'ões' : 'ão'} · última ${fmtDY(aps.at(-1).data)}</span></span>${spark(v)}<span style="text-align:right;min-width:64px"><b style="font-size:20px">${v.at(-1)}%</b>${dl ? `<span class="small" style="display:block;color:var(--${dl > 0 ? 'ok' : 'bad'})">${dl > 0 ? '+' : ''}${dl} pts</span>` : ''}</span></button>`; }).join('')}</div>` : '<div class="empty">Nenhum protocolo aplicado ainda.</div>'}</div>
    <div class="card"><h3>Últimos registros</h3>${ult.length ? ult.map(sesHtml).join('') : '<div class="empty">Sem sessões registradas.</div>'}</div></div>
   <div class="stack">
@@ -493,7 +560,7 @@ function devSalvar(id, agId) {
 
 /* ---- planejamento da semana ---- */
 function ultAlvo(gid) {
-  for (const x of [...S.sessoes].sort(desc)) { const t = (x.alvos || []).find(a => a.meta === gid); if (t) { const tot = t.a + t.h + t.e; return tot ? `${Math.round(t.a / tot * 100)}% de acerto em ${fmtDY(x.data).slice(0, 5)}` : ''; } }
+  for (const x of [...S.sessoes].sort(desc)) { const t = (x.alvos || []).find(a => a.meta === gid); if (t) { const tot = t.a + t.h + t.e; return tot ? `${Math.round(t.a / tot * 100)}% sem ajuda em ${fmtDY(x.data).slice(0, 5)}` : ''; } }
   return '';
 }
 function planejar(pid) {
@@ -509,7 +576,7 @@ function planejar(pid) {
      ${ses.length ? `<div class="list">${ses.slice(0, 4).map(x => `<div class="li" style="cursor:default"><span class="b"><b>${fmtD(x.data)}</b><span class="small muted">${esc(x.texto.slice(0, 160))}${x.texto.length > 160 ? '…' : ''}</span></span></div>`).join('')}</div>` : '<div class="empty">Nenhuma sessão sua nas últimas 2 semanas.</div>'}
      ${ant && ant !== atual && ant.texto ? `<p class="disclaimer" style="margin-top:10px"><b>Planejado em ${fmtDY(ant.semana)}:</b> ${esc(ant.texto)}</p>` : ''}
      <h3 style="margin:18px 0 8px">Metas desta semana</h3>
-     ${metas.length ? `<div class="list">${metas.map(g => { const r = ultAlvo(g.id); return `<div class="li" style="cursor:default"><input type="checkbox" class="pm" value="${g.id}" ${sel.includes(g.id) ? 'checked' : ''} aria-label="Trabalhar ${esc(g.texto)} nesta semana" style="width:24px;height:24px;flex:none"><span class="b"><b>${esc(g.texto)}</b><span class="small muted">${g.progresso}% do caminho${r ? ' · última sessão: ' + r : ''}</span>${g.motivo ? `<span class="tiny muted" style="display:block">Por quê: ${esc(g.motivo)}</span>` : ''}</span><button class="btn sm" data-a="metaAtingida" data-id="${g.id}" data-p="${pid}">${icon('check')}Já atingiu</button></div>`; }).join('')}</div>` : '<div class="empty">Sem metas em andamento na sua área. Crie metas no plano terapêutico.</div>'}
+     ${metas.length ? `<div class="list">${metas.map(g => { const r = ultAlvo(g.id), st = critStatus(g); return `<div class="li" style="cursor:default;flex-wrap:wrap"><input type="checkbox" class="pm" value="${g.id}" ${sel.includes(g.id) ? 'checked' : ''} aria-label="Trabalhar ${esc(g.texto)} nesta semana" style="width:24px;height:24px;flex:none"><span class="b"><span class="row" style="gap:8px"><b>${esc(g.texto)}</b>${faseTag(g)}</span><span class="small muted">${g.progresso}% do caminho${r ? ' · última sessão: ' + r : ''}</span>${g.motivo ? `<span class="tiny muted" style="display:block">Por quê: ${esc(g.motivo)}</span>` : ''}</span>${st?.ok ? '' : `<button class="btn sm" data-a="metaAtingida" data-id="${g.id}" data-p="${pid}">${icon('check')}Já atingiu</button>`}<div style="flex-basis:100%">${critHtml(g)}</div></div>`; }).join('')}</div>` : '<div class="empty">Sem metas em andamento na sua área. Crie metas no plano terapêutico.</div>'}
      <label class="f" style="margin-top:16px">O que vou aplicar nas sessões<textarea id="plTx" style="min-height:110px" placeholder="Atividades, materiais e estratégias. Ex.: começar com a rotina visual; jogo da memória com figuras do /s/">${esc(atual?.texto || '')}</textarea></label>`,
     rodape: `<button class="btn" data-a="mclose">Cancelar</button><button class="btn pri" data-a="plSalvar" data-id="${pid}">${icon('check')}Salvar planejamento</button>`
   });
@@ -525,15 +592,48 @@ function sesHtml(s) {
   const pr = prof(s.prof);
   return `<article class="ses" style="--c:${esc(pr.cor)}"><div class="hd"><b>${fmtD(s.data)}</b>${areaTag(s.area)}<span class="small muted">${esc(pr.nome)} · ${s.dur} min</span>${s.participacao ? `<span class="tag">Participação ${s.participacao}/5</span>` : ''}${s.regulacao ? `<span class="tag">Regulação ${s.regulacao}/5</span>` : ''}</div>
   ${s.atividades?.length ? `<div class="mini" style="margin:0 0 8px">${s.atividades.map(a => `<span class="tag">${esc(a)}</span>`).join('')}</div>` : ''}
+  ${s.fatores?.length || s.fatoresTx ? `<p class="fat">${icon('alert')}<span><b>Fatores do dia:</b> ${esc([...(s.fatores || []), s.fatoresTx].filter(Boolean).join(', '))}</span></p>` : ''}
   <p class="tx">${esc(s.texto || '')}</p>
-  ${s.alvos?.length ? `<div class="mini">${s.alvos.map(a => { const tot = a.a + a.h + a.e; return `<span class="tag ${tot ? (a.a / tot >= .8 ? 'ok' : a.a / tot >= .5 ? 'warn' : 'bad') : ''}">${esc(a.nome)}: ${tot ? Math.round(a.a / tot * 100) : 0}% (${a.a}/${tot})</span>`; }).join('')}</div>` : ''}
+  ${s.alvos?.length ? `<div class="mini">${s.alvos.map(a => { const tot = a.a + a.h + a.e, aj = ajTxt(a.aj); return `<span class="tag ${tot ? (a.a / tot >= .8 ? 'ok' : a.a / tot >= .5 ? 'warn' : 'bad') : ''}" ${aj ? `title="Ajudas: ${esc(AJUDAS.filter(([k]) => a.aj[k]).map(([k, n]) => `${n} ${a.aj[k]}`).join(', '))}"` : ''}>${esc(a.nome)}: ${tot ? Math.round(a.a / tot * 100) : 0}% sem ajuda (${a.a}/${tot})${aj ? ` · ${aj}` : ''}</span>`; }).join('')}</div>` : ''}
   ${s.casa ? `<div class="casa"><b>Para casa:</b> ${esc(s.casa)}</div>` : ''}</article>`;
 }
 function tEvolucao(p) {
   let l = S.sessoes.filter(s => s.pac === p.id).sort((a, b) => a.data < b.data ? 1 : -1);
   if (UI.evoFilter !== 'todas') l = l.filter(s => s.area === UI.evoFilter);
   return `<div class="sec-h"><div class="chips">${[['todas', 'Todas'], ['fono', 'Fono'], ['psico', 'Psico']].map(([k, n]) => `<button class="chip ${UI.evoFilter === k ? 'on' : ''}" data-a="evoFilter" data-f="${k}">${n}</button>`).join('')}</div><button class="btn pri" data-a="registroAvulso" data-id="${p.id}">${icon('plus')}Registrar sessão</button></div>
+   ${painelHtml(p)}
+   <h2 style="margin:22px 0 10px">Registros das sessões</h2>
    <div class="card">${l.length ? l.map(sesHtml).join('') : '<div class="empty">Nenhuma sessão registrada.</div>'}</div>`;
+}
+/* ---- painel de desempenho ---- */
+function painelHtml(p) {
+  const area = UI.evoFilter, ini0 = addDays(hoje(), -90);
+  const ses = S.sessoes.filter(s => s.pac === p.id && s.data >= ini0 && (area === 'todas' || s.area === area));
+  const tent = ses.flatMap(s => s.alvos || []), nt = tent.reduce((s, t) => s + totT(t), 0), na = tent.reduce((s, t) => s + t.a, 0);
+  const metas = S.metas.filter(g => g.pac === p.id && g.status !== 'pausada' && (area === 'todas' || g.area === area || g.area === 'multi')).map(g => ({ g, r: regMeta(g.id) })).filter(x => x.r.length)
+    .sort((a, b) => (a.g.status === 'atingida') - (b.g.status === 'atingida'));
+  const cump = metas.filter(x => critStatus(x.g)?.ok).length, adq = S.metas.filter(g => g.pac === p.id && g.status === 'atingida' && (area === 'todas' || g.area === area)).length;
+  const tiles = `<div class="stats four"><div class="stat"><b>${ses.length}</b><span>sessões em 90 dias</span></div><div class="stat"><b>${ses.length ? Math.round(nt / ses.length) : '—'}</b><span>tentativas por sessão</span></div><div class="stat"><b>${nt ? Math.round(na / nt * 100) + '%' : '—'}</b><span>respostas sem ajuda</span></div><div class="stat"><b>${cump}<small> / ${adq}</small></b><span>critério cumprido / metas adquiridas</span></div></div>`;
+  if (!metas.length) return `<h2 style="margin:4px 0 10px">Desempenho</h2>${tiles}<div class="empty">O desempenho aparece quando as sessões tiverem tentativas registradas nos alvos (acerto, ajuda e erro).</div>`;
+  return `<h2 style="margin:4px 0 10px">Desempenho</h2>${tiles}
+   <div class="legend small"><span><i style="background:var(--ok)"></i>Sem ajuda</span><span><i style="background:var(--warn)"></i>Com ajuda</span><span><i style="background:var(--bad)"></i>Erro</span><span><i class="ln"></i>Critério</span><span><i class="ft">!</i>Fatores do dia</span></div>
+   <div class="stack">${metas.map(({ g, r }) => { const u = r.at(-1), c = critDe(g); return `<div class="card perf"><div class="row sp"><span class="row" style="gap:8px">${areaTag(g.area)}<b>${esc(g.texto)}</b>${faseTag(g)}</span><span class="small muted">última: <b style="color:var(--ink);font-size:18px">${indep(u)}%</b> sem ajuda</span></div>
+    <div class="fig">${barras(r.slice(-14), c.pct)}</div>${g.status === 'andamento' ? critHtml(g) : ''}${ajResumo(r)}</div>`; }).join('')}</div>`;
+}
+function barras(r, crit) {
+  const W = 640, H = 170, L = 34, R = 8, T = 18, B = 26, n = r.length, bw = Math.min(34, (W - L - R) / n * .62), y = v => T + (1 - v / 100) * (H - T - B), x = i => L + (i + .5) * (W - L - R) / n;
+  const seg = (i, v0, v1, cor) => v1 > v0 ? `<rect x="${x(i) - bw / 2}" y="${y(v1)}" width="${bw}" height="${y(v0) - y(v1)}" style="fill:var(--${cor})"/>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Respostas por sessão: sem ajuda, com ajuda e erro">
+   ${[0, 50, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${v}%</text>`).join('')}
+   ${r.map((t, i) => { const tot = totT(t), pa = t.a / tot * 100, ph = t.h / tot * 100; const tip = `${fmtDY(t.data)}: ${Math.round(pa)}% sem ajuda, ${Math.round(ph)}% com ajuda${ajTxt(t.aj) ? ` (${ajTxt(t.aj)})` : ''}, ${Math.round(100 - pa - ph)}% erro${t.fatores.length || t.fatoresTx ? ` · fatores: ${[...t.fatores].join(', ')}` : ''}`;
+     return `<g><title>${esc(tip)}</title>${seg(i, 0, pa, 'ok')}${seg(i, pa, pa + ph, 'warn')}${seg(i, pa + ph, 100, 'bad')}<text x="${x(i)}" y="${y(pa) - 4 < T ? y(pa) + 13 : y(pa) - 4}" text-anchor="middle" font-size="11" font-weight="800" style="fill:${y(pa) - 4 < T ? '#fff' : 'var(--ink)'}">${Math.round(pa)}</text><text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" style="fill:var(--muted)">${fmtDY(t.data).slice(0, 5)}</text>${t.fatores.length ? `<circle cx="${x(i) + bw / 2}" cy="${T - 6}" r="7" style="fill:var(--warn)"/><text x="${x(i) + bw / 2}" y="${T - 2}" text-anchor="middle" font-size="11" font-weight="900" fill="#fff">!</text>` : ''}</g>`; }).join('')}
+   <line x1="${L}" x2="${W - R}" y1="${y(crit)}" y2="${y(crit)}" style="stroke:var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/></svg>`;
+}
+function ajResumo(r) {
+  const soma = l => { const s = {}; l.forEach(t => AJUDAS.forEach(([k]) => s[k] = (s[k] || 0) + (t.aj?.[k] || 0))); const tot = Object.values(s).reduce((a, b) => a + b, 0); const top = AJUDAS.filter(([k]) => s[k]).sort((a, b) => s[b[0]] - s[a[0]])[0]; return tot ? `${top[1].toLowerCase()} (${Math.round(s[top[0]] / tot * 100)}% das ajudas)` : ''; };
+  const ag = soma(r.slice(-3)); if (!ag) return '';
+  const an = r.length >= 6 ? soma(r.slice(0, 3)) : '';
+  return `<p class="small muted" style="margin-top:8px">Ajuda mais usada ${an && an !== ag ? `no início: <b>${an}</b> → agora: <b>${ag}</b>` : `nas últimas sessões: <b>${ag}</b>`}.</p>`;
 }
 function grafico(pontos) {
   // pontos: [{d, v}] -> svg com viewBox fixo
@@ -607,13 +707,13 @@ function ckSalvar() {
 /* ---- metas ---- */
 function tMetas(p) {
   const l = S.metas.filter(g => g.pac === p.id);
-  const grupo = (st, tit) => { const x = l.filter(g => g.status === st); return x.length ? `<div class="card"><h3>${tit}</h3>${x.map(g => `<div class="goal"><div class="row sp"><span class="row" style="gap:8px">${areaTag(g.area)}<b>${esc(g.texto)}</b></span><span class="row"><b>${g.progresso}%</b><button class="btn sm icon" data-a="editMeta" data-id="${g.id}" aria-label="Editar meta">${icon('edit')}</button></span></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div>${origemTxt(g) || g.motivo ? `<p class="small" style="margin-top:6px"><b>Por quê:</b> ${esc([origemTxt(g), g.motivo].filter(Boolean).join(' — '))}</p>` : ''}<p class="small muted" style="margin-top:4px">Critério: ${esc(g.criterio || '—')} · Responsável: ${esc(prof(g.prof).nome)} · Prazo ${fmtDY(g.prazo)}</p></div>`).join('')}</div>` : ''; };
+  const grupo = (st, tit) => { const x = l.filter(g => g.status === st); return x.length ? `<div class="card"><h3>${tit}</h3>${x.map(g => `<div class="goal"><div class="row sp"><span class="row" style="gap:8px">${areaTag(g.area)}<b>${esc(g.texto)}</b>${faseTag(g)}</span><span class="row"><b>${g.progresso}%</b><button class="btn sm icon" data-a="editMeta" data-id="${g.id}" aria-label="Editar meta">${icon('edit')}</button></span></div><div class="bar"><i style="width:${g.progresso}%;background:var(--${g.area === 'psico' ? 'psico' : 'fono'})"></i></div>${origemTxt(g) || g.motivo ? `<p class="small" style="margin-top:6px"><b>Por quê:</b> ${esc([origemTxt(g), g.motivo].filter(Boolean).join(' — '))}</p>` : ''}${g.status === 'andamento' ? critHtml(g) : ''}<p class="small muted" style="margin-top:4px">${g.criterio ? `Critério de alcance: ${esc(g.criterio)} · ` : ''}Responsável: ${esc(prof(g.prof).nome)} · Prazo ${fmtDY(g.prazo)}</p></div>`).join('')}</div>` : ''; };
   const dv = S.devolutivas.filter(x => x.pac === p.id).sort(desc), pl = planoDe(p.id, UI.me), plS = planoSemana(p.id, UI.me);
   return `<div class="grid2" style="margin-bottom:18px"><div class="card"><div class="sec-h"><h3 style="margin:0">Devolutiva à família</h3><button class="btn sm ${dv.length ? '' : 'pri'}" data-a="devolutiva">${icon('msg')}${dv.length ? 'Nova devolutiva' : 'Registrar devolutiva'}</button></div>
      ${dv.length ? `<div class="list">${dv.map(x => `<button class="li" data-a="verDev" data-id="${x.id}"><span class="b"><b>${fmtDY(x.data)} · ${esc(prof(x.prof).nome)}</b><span class="small muted">${esc((x.acordo || x.texto).slice(0, 120))}</span></span>${icon('right')}</button>`).join('')}</div>` : '<p class="small muted">Reunião em que a família conhece o resultado da avaliação e o plano. Ainda não registrada.</p>'}</div>
     <div class="card"><div class="sec-h"><h3 style="margin:0">Planejamento da semana</h3><button class="btn sm ${plS ? '' : 'pri'}" data-a="planejar" data-id="${p.id}">${icon('edit')}${plS ? 'Revisar' : 'Planejar semana'}</button></div>
      ${pl ? `<p class="small muted">${plS ? 'Esta semana' : `Último: semana de ${fmtDY(pl.semana)}`} · ${pl.metas.length} meta${pl.metas.length === 1 ? '' : 's'} em foco</p>${pl.texto ? `<p class="small" style="margin-top:6px;white-space:pre-wrap">${esc(pl.texto)}</p>` : ''}` : '<p class="small muted">Revise o que já foi feito e escolha o que trabalhar nas sessões desta semana.</p>'}</div></div>
-   <div class="sec-h"><p class="muted small" style="max-width:62ch">Cada meta mostra de onde veio (protocolo, anamnese ou observação) e o que foi observado. Metas "Equipe" são compartilhadas entre fono e psico.</p><button class="btn pri" data-a="novaMeta">${icon('plus')}Nova meta</button></div>
+   <div class="sec-h"><p class="muted small" style="max-width:66ch">Cada meta mostra de onde veio e em que fase está: linha de base → intervenção → manutenção → generalização → adquirido. Quando a criança cumpre o critério (${S.clinica.crit.pct}% sem ajuda em ${S.clinica.crit.n} sessões seguidas, ou o da meta), o app avisa para avançar de fase.</p><button class="btn pri" data-a="novaMeta">${icon('plus')}Nova meta</button></div>
    <div class="stack">${grupo('andamento', 'Em andamento')}${grupo('atingida', 'Atingidas')}${grupo('pausada', 'Pausadas')}${l.length ? '' : '<div class="empty">Nenhuma meta. Defina metas com critério claro de alcance, por exemplo "80% de acerto em 3 sessões seguidas".</div>'}</div>`;
 }
 function origens(pid) {
@@ -627,7 +727,9 @@ function formMeta(id, pre = {}) {
     corpo: `<form class="form" id="fMeta"><label class="f full">Meta<input type="text" name="texto" value="${esc(g.texto)}" placeholder="Ex.: Produzir /s/ em início de palavra" required></label>
      <label class="f full">De onde veio <span class="h">por que trabalhar esta meta</span><select name="origem"><option value="">Não informado</option>${origens(UI.pid).map(([v, l]) => `<option value="${esc(v)}" ${g.origem === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
      <label class="f full">O que foi observado<input type="text" name="motivo" value="${esc(g.motivo || '')}" placeholder="Ex.: no protocolo de sons, troca /s/ por /t/ em início de palavra"></label>
-     <label class="f full">Critério de alcance<input type="text" name="criterio" value="${esc(g.criterio)}" placeholder="Ex.: 90% de acerto em 3 sessões seguidas"></label>
+     <label class="f">Fase<select name="fase">${FASES.map(([k, l]) => `<option value="${k}" ${faseDe(g) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+     <label class="f">Critério automático <span class="h">para avançar de fase</span><span class="row" style="gap:6px;flex-wrap:nowrap"><select name="cp" aria-label="Porcentagem sem ajuda">${[60, 70, 75, 80, 85, 90, 100].map(v => `<option value="${v}" ${critDe(g).pct === v ? 'selected' : ''}>${v}%</option>`).join('')}</select><span class="small">em</span><select name="cn" aria-label="Sessões seguidas">${[2, 3, 4, 5].map(v => `<option value="${v}" ${critDe(g).n === v ? 'selected' : ''}>${v} sessões</option>`).join('')}</select></span></label>
+     <label class="f full">Critério de alcance <span class="h">descrição, opcional</span><input type="text" name="criterio" value="${esc(g.criterio)}" placeholder="Ex.: pede com palavra ou prancha em casa e na escola"></label>
      <label class="f">Área<select name="area">${Object.entries(AREAS).map(([k, a]) => `<option value="${k}" ${g.area === k ? 'selected' : ''}>${a.nome}</option>`).join('')}</select></label>
      <label class="f">Responsável<select name="prof">${S.profs.map(x => `<option value="${x.id}" ${g.prof === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
      <label class="f">Prazo<input type="date" name="prazo" value="${g.prazo}"></label>
@@ -638,8 +740,13 @@ function formMeta(id, pre = {}) {
 }
 function metaSalvar(id) {
   const f = form($('#fMeta')); if (!f.texto.trim()) { toast('Escreva a meta'); return; }
-  const d = { texto: f.texto.trim(), origem: f.origem, motivo: f.motivo.trim(), criterio: f.criterio, area: f.area, prof: f.prof, prazo: f.prazo, status: f.status, progresso: f.status === 'atingida' ? 100 : +f.progresso };
-  if (id) Object.assign(S.metas.find(x => x.id === id), d); else { S.metas.push({ id: uid('g'), pac: UI.pid, criado: hoje(), ...d }); UI.tab = 'metas'; }
+  let status = f.status, fase = f.fase;
+  const antes = id ? S.metas.find(x => x.id === id).status : null;
+  if (fase === 'adquirido' && antes === 'atingida' && status !== 'atingida') fase = 'manutencao'; // reabriu a meta
+  else if (fase === 'adquirido') status = 'atingida'; else if (status === 'atingida') fase = 'adquirido';
+  const d = { texto: f.texto.trim(), origem: f.origem, motivo: f.motivo.trim(), criterio: f.criterio, area: f.area, prof: f.prof, prazo: f.prazo, status, fase, progresso: status === 'atingida' ? 100 : +f.progresso,
+    critPct: +f.cp === S.clinica.crit.pct ? null : +f.cp, critN: +f.cn === S.clinica.crit.n ? null : +f.cn };
+  if (id) { const g = S.metas.find(x => x.id === id); if (faseDe(g) !== fase) d.faseDesde = hoje(); Object.assign(g, d); } else { S.metas.push({ id: uid('g'), pac: UI.pid, criado: hoje(), ...d }); UI.tab = 'metas'; }
   save(); fecharModal(); toast('Meta salva'); render();
 }
 
@@ -699,7 +806,7 @@ function tRelatorio(p) {
    <h2>Identificação</h2><table><tr><td>Paciente</td><td>${esc(p.nome)}</td></tr><tr><td>Nascimento</td><td>${fmtDY(p.nasc)} (${idade(p.nasc)})</td></tr><tr><td>Responsável</td><td>${esc(p.responsaveis.map(r => r.nome).filter(Boolean).join(', '))}</td></tr><tr><td>Hipótese / diagnóstico</td><td>${esc(p.diagnostico)}${p.cid ? ` (CID ${esc(p.cid)})` : ''}</td></tr><tr><td>Período</td><td>${UI.relPer ? `${fmtDY(ini0)} a ${fmtDY(t)}` : `até ${fmtDY(t)}`}</td></tr></table>
    <h2>Queixa inicial</h2><p>${esc(p.queixa || '—')}</p>
    <h2>Frequência</h2><p>${re} sessões realizadas e ${fa} falta${fa === 1 ? '' : 's'} no período${re + fa ? `, com ${Math.round(re / (re + fa) * 100)}% de presença` : ''}.</p>
-   <h2>Objetivos terapêuticos</h2>${metas.length ? `<table><thead><tr><th>Meta</th><th>Área</th><th>Situação</th><th style="text-align:right">Progresso</th></tr></thead><tbody>${metas.map(g => `<tr><td>${esc(g.texto)}${origemTxt(g) || g.motivo ? `<br><span style="font-size:12.5px;color:#5b6b72">${esc([origemTxt(g), g.motivo].filter(Boolean).join(' — '))}</span>` : ''}</td><td>${AREAS[g.area].curto}</td><td>${{ andamento: 'Em andamento', atingida: 'Atingida', pausada: 'Pausada' }[g.status]}</td><td class="n">${g.progresso}%</td></tr>`).join('')}</tbody></table>` : '<p>Sem metas registradas.</p>'}
+   <h2>Objetivos terapêuticos</h2>${metas.length ? `<table><thead><tr><th>Meta</th><th>Área</th><th>Fase</th><th style="text-align:right">Sem ajuda*</th><th style="text-align:right">Progresso</th></tr></thead><tbody>${metas.map(g => { const r = regMeta(g.id).filter(x => x.data >= ini0).slice(-3), ia = r.length ? Math.round(r.reduce((s, x) => s + x.a, 0) / r.reduce((s, x) => s + totT(x), 0) * 100) + '%' : '—'; return `<tr><td>${esc(g.texto)}${origemTxt(g) || g.motivo ? `<br><span style="font-size:12.5px;color:#5b6b72">${esc([origemTxt(g), g.motivo].filter(Boolean).join(' — '))}</span>` : ''}</td><td>${AREAS[g.area].curto}</td><td>${g.status === 'pausada' ? 'Pausada' : FASE_N[faseDe(g)]}</td><td class="n">${ia}</td><td class="n">${g.progresso}%</td></tr>`; }).join('')}</tbody></table><p style="font-size:13px;color:#5b6b72;margin-top:6px">*Respostas sem ajuda nas 3 últimas sessões do período.</p>` : '<p>Sem metas registradas.</p>'}
    <h2>Protocolos de avaliação e acompanhamento</h2>${mids.length ? `<table><thead><tr><th>Roteiro</th><th>Primeira</th><th>Última</th><th style="text-align:right">Variação</th></tr></thead><tbody>${mids.map(mid => { const m = modelo(mid), aps = apsDe(p.id, mid), a = pctAp(aps[0], m), b = pctAp(aps.at(-1), m); return `<tr><td>${esc(m.nome)}</td><td>${a}% (${fmtDY(aps[0].data)})</td><td>${b}% (${fmtDY(aps.at(-1).data)})</td><td class="n">${b - a > 0 ? '+' : ''}${b - a} pts</td></tr>`; }).join('')}</tbody></table><p style="font-size:13px;color:#5b6b72;margin-top:6px">Roteiros de observação clínica; não são testes padronizados.</p>` : ''}${extR.map(x => `<p style="margin-top:8px"><b>${esc(x.nome)} (${fmtDY(x.data)}):</b> ${esc(x.resultado)}</p>`).join('')}${mids.length || extR.length ? '' : '<p>Nenhum protocolo aplicado.</p>'}
    <h2>Síntese das sessões recentes</h2>${ses.length ? ses.slice(0, 4).map(s => `<p style="margin-bottom:8px"><b>${fmtDY(s.data)} (${AREAS[s.area].curto}):</b> ${esc(s.texto)}</p>`).join('') : '<p>Sem registros no período.</p>'}
    <h2>Considerações</h2><p contenteditable="true" style="min-height:60px;outline:1px dashed #ccc;padding:8px;border-radius:8px">Toque aqui para escrever as considerações e encaminhamentos antes de imprimir.</p>
@@ -718,7 +825,7 @@ function abrirSessao(opts) {
   const pl = registro ? null : planoSemana(p.id, UI.me);
   if (pl && pl.metas.length) { const so = metas.filter(g => pl.metas.includes(g.id)); if (so.length) metas = so; }
   SES = { pac: p.id, ag: ag && ag.data <= hoje() ? ag.id : null, area, registro, data: ag && registro ? ag.data : hoje(), dur: ag ? ag.dur : 45, t0: Date.now(), acc: 0, run: !registro,
-    alvos: metas.map(g => ({ nome: g.texto, meta: g.id, a: 0, h: 0, e: 0, hist: [], prog: g.progresso })), participacao: 0, regulacao: 0, atividades: new Set(), texto: '', casa: '' };
+    alvos: metas.map(g => ({ nome: g.texto, meta: g.id, a: 0, h: 0, e: 0, aj: {}, hist: [], prog: g.progresso })), participacao: 0, regulacao: 0, atividades: new Set(), fatores: new Set(), texto: '', casa: '' };
   const ult = S.sessoes.filter(s => s.pac === p.id && s.area === area).sort((a, b) => a.data < b.data ? 1 : -1)[0];
   const ov = document.createElement('div'); ov.className = 'overlay'; ov.id = 'ov';
   ov.innerHTML = `<div class="ov-top"><div class="who"><b>${esc(p.nome)}</b><span>${idade(p.nasc)} · ${esc(p.diagnostico)}</span></div>
@@ -726,13 +833,14 @@ function abrirSessao(opts) {
    <button class="btn" data-a="sesDescartar">Descartar</button><button class="btn acc" data-a="sesSalvar">${icon('check')}${registro ? 'Salvar registro' : 'Encerrar e salvar'}</button></div>
   <div class="ov-body"><div>
     ${pl ? `<div class="disclaimer" style="margin-bottom:14px;background:var(--fono-soft);color:var(--ink);white-space:pre-wrap"><b>Planejado para esta semana:</b> ${pl.texto ? esc(pl.texto) : `${pl.metas.length} meta(s) em foco`}</div>` : ''}
-    ${ult ? `<div class="disclaimer" style="margin-bottom:14px"><b>Sessão anterior (${fmtD(ult.data)}):</b> ${esc(ult.texto)}${ult.casa ? `<br><b>Para casa:</b> ${esc(ult.casa)}` : ''}</div>` : ''}
+    ${ult ? `<div class="disclaimer" style="margin-bottom:14px"><b>Sessão anterior (${fmtD(ult.data)}):</b> ${esc(ult.texto)}${ult.fatores?.length || ult.fatoresTx ? `<br><b>Fatores do dia:</b> ${esc([...(ult.fatores || []), ult.fatoresTx].filter(Boolean).join(', '))}` : ''}${ult.casa ? `<br><b>Para casa:</b> ${esc(ult.casa)}` : ''}</div>` : ''}
     ${p.saude ? `<div class="disclaimer" style="margin-bottom:14px;background:var(--warn-soft)"><b>Atenção à saúde:</b> ${esc(p.saude)}</div>` : ''}
-    <div class="sec-h"><h2>Alvos da sessão</h2><span class="small muted">Toque para contar cada tentativa</span></div>
+    <div class="sec-h"><h2>Alvos da sessão</h2><span class="small muted">Toque a cada tentativa. Se precisou de ajuda, toque no tipo de ajuda.</span></div>
     <div id="alvos">${alvosHtml()}</div>
     <div class="row" style="flex-wrap:nowrap;margin-bottom:18px"><input type="text" id="novoAlvo" placeholder="Novo alvo, ex.: /s/ inicial em palavras"><button class="btn" data-a="addAlvo">${icon('plus')}Adicionar</button></div>
     <div class="card"><h3>Atividades realizadas</h3><div class="chips">${ATIVIDADES[area].map(a => `<button class="chip" data-a="sAtv" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div></div></div>
    <div class="stack">
+    <div class="card"><h3>Fatores do dia</h3><p class="small muted" style="margin:-4px 0 10px">O que pode ter influenciado a sessão. Aparece no gráfico de desempenho.</p><div class="chips">${FATORES.map(f => `<button class="chip" data-a="sFat" data-v="${esc(f)}" style="min-height:36px;font-size:13.5px">${esc(f)}</button>`).join('')}</div><input type="text" id="sFatTx" placeholder="Outro fator (opcional)" style="margin-top:10px"></div>
     <div class="card"><h3>Participação</h3><div class="scale5">${[1, 2, 3, 4, 5].map(v => `<button data-a="sEsc" data-k="participacao" data-v="${v}">${v}</button>`).join('')}</div><div class="row sp tiny muted" style="margin-top:4px"><span>pouco engajado</span><span>muito engajado</span></div>
      <h3 style="margin-top:16px">Regulação emocional</h3><div class="scale5">${[1, 2, 3, 4, 5].map(v => `<button data-a="sEsc" data-k="regulacao" data-v="${v}">${v}</button>`).join('')}</div><div class="row sp tiny muted" style="margin-top:4px"><span>desorganizado</span><span>bem regulado</span></div></div>
     <div class="card"><h3>Evolução</h3><div class="chips" style="margin-bottom:10px">${NOTAS_RAPIDAS.map(n => `<button class="chip" data-a="sNota" data-v="${esc(n)}" style="min-height:36px;font-size:13.5px">${esc(n)}</button>`).join('')}</div><textarea id="sTexto" style="min-height:150px" placeholder="O que foi trabalhado, como a criança respondeu, observações…"></textarea></div>
@@ -746,22 +854,25 @@ function abrirSessao(opts) {
 function tick() { if (!SES || SES.registro) return; const ms = SES.acc + (SES.run ? Date.now() - SES.t0 : 0), s = Math.floor(ms / 1000); const el = $('#tm'); if (el) el.textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }
 function alvosHtml() {
   if (!SES.alvos.length) return '<div class="empty" style="margin-bottom:12px">Sem metas em andamento para a sua área. Adicione um alvo abaixo ou crie metas na ficha.</div>';
-  return SES.alvos.map((t, i) => { const tot = t.a + t.h + t.e; return `<div class="target"><div class="row sp"><b>${esc(t.nome)}</b><button class="btn sm ghost" data-a="undo" data-i="${i}" aria-label="Desfazer última contagem">${icon('undo')}Desfazer</button></div>
-   <div class="cnt"><button class="tap a" data-a="cnt" data-i="${i}" data-k="a"><b id="t${i}a">${t.a}</b>Acerto</button><button class="tap h" data-a="cnt" data-i="${i}" data-k="h"><b id="t${i}h">${t.h}</b>Com ajuda</button><button class="tap e" data-a="cnt" data-i="${i}" data-k="e"><b id="t${i}e">${t.e}</b>Erro</button><div class="pct"><span id="t${i}p">${tot ? Math.round(t.a / tot * 100) + '%' : '–'}</span><small>acerto</small></div></div>
+  return SES.alvos.map((t, i) => { const tot = t.a + t.h + t.e, g = t.meta ? S.metas.find(x => x.id === t.meta) : null; return `<div class="target"><div class="row sp"><span class="row" style="gap:8px"><b>${esc(t.nome)}</b>${g ? faseTag(g) : ''}</span><button class="btn sm ghost" data-a="undo" data-i="${i}" aria-label="Desfazer última contagem">${icon('undo')}Desfazer</button></div>
+   ${g ? critHtml(g, false) : ''}
+   <div class="cnt"><button class="tap a" data-a="cnt" data-i="${i}" data-k="a"><b id="t${i}a">${t.a}</b>Acerto<small>sem ajuda</small></button>
+    <div class="ajg"><div class="ajh">Com ajuda <b id="t${i}h">${t.h}</b></div><div class="ajb">${AJUDAS.map(([k, n]) => `<button class="aj" data-a="cnt" data-i="${i}" data-k="h" data-j="${k}" aria-label="Com ajuda ${n.toLowerCase()}"><b id="t${i}j${k}">${t.aj[k] || 0}</b>${n}</button>`).join('')}</div></div>
+    <button class="tap e" data-a="cnt" data-i="${i}" data-k="e"><b id="t${i}e">${t.e}</b>Erro</button><div class="pct"><span id="t${i}p">${tot ? Math.round(t.a / tot * 100) + '%' : '–'}</span><small>sem ajuda</small></div></div>
    ${t.meta ? `<div class="prog"><span class="small muted">Progresso da meta</span><button class="btn sm icon" data-a="prog" data-i="${i}" data-d="-5" aria-label="Diminuir">−</button><div class="bar"><i id="t${i}b" style="width:${t.prog}%"></i></div><b id="t${i}v" style="min-width:44px;text-align:right">${t.prog}%</b><button class="btn sm icon" data-a="prog" data-i="${i}" data-d="5" aria-label="Aumentar">+</button></div>` : ''}</div>`; }).join('');
 }
-function updAlvo(i) { const t = SES.alvos[i], tot = t.a + t.h + t.e; ['a', 'h', 'e'].forEach(k => $(`#t${i}${k}`).textContent = t[k]); $(`#t${i}p`).textContent = tot ? Math.round(t.a / tot * 100) + '%' : '–'; }
+function updAlvo(i) { const t = SES.alvos[i], tot = t.a + t.h + t.e; ['a', 'h', 'e'].forEach(k => $(`#t${i}${k}`).textContent = t[k]); AJUDAS.forEach(([k]) => $(`#t${i}j${k}`).textContent = t.aj[k] || 0); $(`#t${i}p`).textContent = tot ? Math.round(t.a / tot * 100) + '%' : '–'; }
 function sesSalvar() {
   const texto = $('#sTexto').value.trim();
   if (!texto && !SES.alvos.some(t => t.a + t.h + t.e)) { toast('Escreva a evolução ou registre algum alvo'); $('#sTexto').focus(); return; }
   const data = SES.registro ? $('#sData').value || hoje() : hoje();
   const dur = SES.registro ? +$('#sDur').value || 45 : Math.max(1, Math.round((SES.acc + (SES.run ? Date.now() - SES.t0 : 0)) / 60000));
-  S.sessoes.push({ id: uid('s'), pac: SES.pac, prof: UI.me, data, ag: SES.ag, dur, area: SES.area, participacao: SES.participacao, regulacao: SES.regulacao, atividades: [...SES.atividades], texto, casa: $('#sCasa').value.trim(), alvos: SES.alvos.filter(t => t.a + t.h + t.e).map(t => ({ nome: t.nome, meta: t.meta, a: t.a, h: t.h, e: t.e })) });
+  S.sessoes.push({ id: uid('s'), pac: SES.pac, prof: UI.me, data, ag: SES.ag, dur, area: SES.area, participacao: SES.participacao, regulacao: SES.regulacao, atividades: [...SES.atividades], fatores: [...SES.fatores], fatoresTx: $('#sFatTx').value.trim(), texto, casa: $('#sCasa').value.trim(), alvos: SES.alvos.filter(t => t.a + t.h + t.e).map(t => ({ nome: t.nome, meta: t.meta, a: t.a, h: t.h, e: t.e, aj: Object.fromEntries(Object.entries(t.aj).filter(([, v]) => v)) })) });
   SES.alvos.forEach(t => { if (t.meta) { const g = S.metas.find(x => x.id === t.meta); if (g) g.progresso = t.prog; } });
   if (SES.ag) { const a = S.agenda.find(x => x.id === SES.ag); if (a) a.status = 'realizado'; }
   save(); fecharSessao(); toast('Sessão salva na evolução'); render();
 }
-function fecharSessao() { clearInterval(tmI); SES = null; $('#ov')?.remove(); fecharModal(); }
+function fecharSessao() { vozParar(); clearInterval(tmI); SES = null; $('#ov')?.remove(); fecharModal(); }
 
 /* ================= modelos de protocolo ================= */
 function vModelos() {
@@ -814,7 +925,8 @@ function vConfig() {
     html: `<div class="grid2"><div class="stack">
      <div class="card"><h3>Clínica</h3><form class="form" id="fCli"><label class="f full">Nome da clínica<input type="text" name="nome" value="${esc(S.clinica.nome)}"></label>
       <label class="f">Reaplicar protocolos a cada<select name="reav">${[30, 60, 90, 120, 180].map(d => `<option value="${d}" ${+S.clinica.reavaliacaoDias === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></label>
-      <label class="f">Salas <span class="h">separadas por vírgula</span><input type="text" name="salas" value="${esc(S.clinica.salas.join(', '))}"></label></form><div class="row" style="margin-top:14px"><button class="btn pri" data-a="cliSalvar">${icon('check')}Salvar</button></div></div>
+      <label class="f">Salas <span class="h">separadas por vírgula</span><input type="text" name="salas" value="${esc(S.clinica.salas.join(', '))}"></label>
+      <label class="f full">Critério de aquisição padrão <span class="h">quando o app sugere avançar a meta de fase; cada meta pode ter o seu</span><span class="row" style="gap:8px;flex-wrap:nowrap"><select name="cp" aria-label="Porcentagem sem ajuda">${[60, 70, 75, 80, 85, 90, 100].map(v => `<option value="${v}" ${S.clinica.crit.pct === v ? 'selected' : ''}>${v}% sem ajuda</option>`).join('')}</select><span class="small">em</span><select name="cn" aria-label="Sessões seguidas">${[2, 3, 4, 5].map(v => `<option value="${v}" ${S.clinica.crit.n === v ? 'selected' : ''}>${v} sessões seguidas</option>`).join('')}</select></span></label></form><div class="row" style="margin-top:14px"><button class="btn pri" data-a="cliSalvar">${icon('check')}Salvar</button></div></div>
      <div class="card"><div class="sec-h"><h3 style="margin:0">Profissionais</h3><button class="btn sm" data-a="profForm">${icon('plus')}Adicionar</button></div><div class="list">${S.profs.map(p => `<button class="li" data-a="profForm" data-id="${p.id}"><span class="av sm" style="background:${esc(p.cor)}">${esc(ini(p.nome))}</span><span class="b"><b>${esc(p.nome)}</b><span class="small muted">${esc(AREAS[p.area].nome)} · ${esc(p.registro)}</span></span>${icon('edit')}</button>`).join('')}</div></div></div>
     <div class="stack">
      <div class="card"><h3>Cópia de segurança</h3><p class="small muted" style="margin-bottom:12px">Os dados ficam guardados neste tablet. Faça uma cópia toda semana e guarde em local seguro. A mesma cópia serve para levar os dados a outro tablet.</p>
@@ -931,10 +1043,13 @@ const A = {
   sessaoPac: d => { const a = S.agenda.find(x => x.pac === d.id && x.prof === UI.me && tipoAg(x) === 'sessao' && x.data === hoje() && ['agendado', 'confirmado'].includes(x.status)); abrirSessao(a ? { ag: a.id } : { pac: d.id }); },
   registroAvulso: d => abrirSessao({ pac: d.id, registro: true }),
   tmToggle: () => { if (SES.run) { SES.acc += Date.now() - SES.t0; SES.run = false; $('#tmb').innerHTML = `${icon('play')}Continuar`; } else { SES.t0 = Date.now(); SES.run = true; $('#tmb').innerHTML = `${icon('pause')}Pausar`; } tick(); },
-  cnt: d => { const t = SES.alvos[+d.i]; t[d.k]++; t.hist.push(d.k); updAlvo(+d.i); },
-  undo: d => { const t = SES.alvos[+d.i], k = t.hist.pop(); if (k) { t[k]--; updAlvo(+d.i); } },
+  cnt: d => { const t = SES.alvos[+d.i]; t[d.k]++; if (d.j) t.aj[d.j] = (t.aj[d.j] || 0) + 1; t.hist.push(d.j ? 'h:' + d.j : d.k); updAlvo(+d.i); },
+  undo: d => { const t = SES.alvos[+d.i], k = t.hist.pop(); if (!k) return; if (k.startsWith('h:')) { t.h--; t.aj[k.slice(2)]--; } else t[k]--; updAlvo(+d.i); },
+  sFat: (d, el) => { if (SES.fatores.has(d.v)) SES.fatores.delete(d.v); else SES.fatores.add(d.v); el.classList.toggle('on'); },
+  avancar: d => { avancarMeta(d.id); if ($('#mbg') && $('#plTx')) { const tx = $('#plTx').value; planejar(S.metas.find(x => x.id === d.id).pac); $('#plTx').value = tx; } else render(); },
+  voz: (d, el) => voz(el),
   prog: d => { const t = SES.alvos[+d.i]; t.prog = Math.max(0, Math.min(100, t.prog + +d.d)); $(`#t${d.i}b`).style.width = t.prog + '%'; $(`#t${d.i}v`).textContent = t.prog + '%'; },
-  addAlvo: () => { const v = $('#novoAlvo').value.trim(); if (!v) return; SES.alvos.push({ nome: v, meta: null, a: 0, h: 0, e: 0, hist: [], prog: 0 }); $('#novoAlvo').value = ''; $('#alvos').innerHTML = alvosHtml(); },
+  addAlvo: () => { const v = $('#novoAlvo').value.trim(); if (!v) return; SES.alvos.push({ nome: v, meta: null, a: 0, h: 0, e: 0, aj: {}, hist: [], prog: 0 }); $('#novoAlvo').value = ''; $('#alvos').innerHTML = alvosHtml(); },
   sAtv: (d, el) => { if (SES.atividades.has(d.v)) SES.atividades.delete(d.v); else SES.atividades.add(d.v); el.classList.toggle('on'); },
   sEsc: (d, el) => { SES[d.k] = +d.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); },
   sNota: d => { const t = $('#sTexto'); t.value = (t.value ? t.value.replace(/\s*$/, '') + (/[.!?]$/.test(t.value.trim()) ? ' ' : '. ') : '') + d.v + '.'; SES.texto = t.value; },
@@ -965,7 +1080,7 @@ const A = {
   editModelo: d => formModelo(d.m),
   modSalvar: d => modSalvar(d.m || null),
   modDel: d => confirmar('Excluir este protocolo?', 'Excluir', () => { S.modelos = S.modelos.filter(m => m.id !== d.m); save(); render(); }),
-  cliSalvar: () => { const f = form($('#fCli')); S.clinica.nome = f.nome.trim() || S.clinica.nome; S.clinica.reavaliacaoDias = +f.reav; S.clinica.salas = f.salas.split(',').map(s => s.trim()).filter(Boolean); if (!S.clinica.salas.length) S.clinica.salas = ['Sala 1']; save(); toast('Ajustes salvos'); render(); },
+  cliSalvar: () => { const f = form($('#fCli')); S.clinica.nome = f.nome.trim() || S.clinica.nome; S.clinica.reavaliacaoDias = +f.reav; S.clinica.salas = f.salas.split(',').map(s => s.trim()).filter(Boolean); if (!S.clinica.salas.length) S.clinica.salas = ['Sala 1']; S.clinica.crit = { pct: +f.cp || 80, n: +f.cn || 3 }; save(); toast('Ajustes salvos'); render(); },
   profForm: d => profForm(d.id),
   profSalvar: d => {
     const f = form($('#fProf')); if (!f.nome.trim()) { $('#prWarn').textContent = 'Informe o nome.'; return; }

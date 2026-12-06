@@ -95,7 +95,16 @@ const ATIVIDADES = {
   psico: ['Ludoterapia', 'Jogo de regras', 'Psicoeducação emocional', 'Técnica de respiração', 'Habilidades sociais', 'Treino de atenção', 'Histórias sociais', 'Desenho / expressão', 'Orientação aos pais']
 };
 
-const NOTAS_RAPIDAS = ['Chegou bem regulado', 'Chegou agitado', 'Precisou de pausas', 'Boa adesão às atividades', 'Resistência no início', 'Responsável participou', 'Usou CAA espontaneamente', 'Generalizou fora da atividade', 'Sono ruim segundo a família', 'Encerrou bem'];
+const NOTAS_RAPIDAS = ['Chegou bem regulado', 'Precisou de pausas', 'Boa adesão às atividades', 'Resistência no início', 'Responsável participou', 'Usou CAA espontaneamente', 'Generalizou fora da atividade', 'Encerrou bem'];
+
+// Tipos de ajuda, da mais intrusiva para a menos intrusiva: [chave, nome, sigla]
+const AJUDAS = [['ft', 'Física total', 'FT'], ['fp', 'Física parcial', 'FP'], ['mo', 'Modelo', 'M'], ['ge', 'Gestual', 'G'], ['ve', 'Verbal', 'V'], ['vi', 'Visual', 'Vi']];
+
+// O que pode ter influenciado a sessão
+const FATORES = ['Dormiu mal', 'Doente ou indisposto', 'Mudança de medicação', 'Não tomou a medicação', 'Não se alimentou bem', 'Chegou agitado', 'Rotina diferente em casa', 'Acompanhante diferente', 'Crise antes da sessão'];
+
+// Fases de cada meta (alvo), na ordem do ensino
+const FASES = [['base', 'Linha de base'], ['intervencao', 'Intervenção'], ['manutencao', 'Manutenção'], ['generalizacao', 'Generalização'], ['adquirido', 'Adquirido']];
 
 // Tipos de agendamento, na ordem do acompanhamento.
 const TIPOS = { anamnese: 'Anamnese', avaliacao: 'Avaliação', devolutiva: 'Devolutiva', sessao: 'Sessão', reuniao: 'Reunião' };
@@ -213,6 +222,29 @@ function gerarDemo() {
   M(gae, 'pr3', 'psico', 'Tolerar novos alimentos à mesa (com a família)', 'Aceita 3 alimentos novos no prato', 25);
   M(hel, 'pr1', 'fono', 'Nomear 50 figuras do cotidiano', '50 palavras no inventário', 100, 'atingida');
 
+  // fases: quase todas em intervenção; Helena já mantém as combinações
+  metas.forEach(g => g.fase = g.status === 'atingida' ? 'adquirido' : 'intervencao');
+  { const g = metas.find(x => x.pac === hel.id && x.texto.startsWith('Combinar')); g.fase = 'manutencao'; g.faseDesde = ymd(addD(-24)); }
+
+  // tentativas nos alvos de cada sessão: a independência cresce e a ajuda fica menos intrusiva com o tempo
+  { const pd0 = s => new Date(s + "T12:00").getTime(), ts = sessoes.map(s => pd0(s.data)), ini = Math.min(...ts), fim = Math.max(...ts);
+    const cedo = [4, 3, 2, 1, .5, .5], tarde = [.2, .5, 1, 2, 3, 1.5];
+    for (const s of sessoes) {
+      const fr = (pd0(s.data) - ini) / (fim - ini || 1);
+      if (rnd() < .12) s.fatores = [pick(FATORES)];
+      s.alvos = metas.filter(g => g.pac === s.pac && g.status === 'andamento' && g.prof === s.prof).map(g => {
+        const alvo = g.progresso / 100 * .95, p = Math.min(.95, Math.max(.05, .15 + (alvo - .15) * fr + (rnd() - .5) * .18 - (s.fatores ? .15 : 0)));
+        const n = 8 + Math.floor(rnd() * 5), a = Math.round(n * p), h = Math.round((n - a) * (.55 + .25 * rnd())), e = n - a - h, aj = {};
+        const w = cedo.map((c, i) => c * (1 - fr) + tarde[i] * fr), sw = w.reduce((x, y) => x + y, 0);
+        for (let k = 0; k < h; k++) { let r = rnd() * sw, i = 0; while (r > w[i]) r -= w[i++]; const key = AJUDAS[i][0]; aj[key] = (aj[key] || 0) + 1; }
+        return { nome: g.texto, meta: g.id, a, h, e, aj };
+      });
+    }
+    // Davi bateu o critério no /s/ nas 3 últimas sessões (aparece o aviso para avançar de fase)
+    const gs = metas.find(g => g.pac === dav.id && g.texto.includes('/s/'));
+    sessoes.filter(s => s.alvos.some(a => a.meta === gs.id)).sort((a, b) => a.data < b.data ? -1 : 1).slice(-3).forEach((s, i) => { const t = s.alvos.find(a => a.meta === gs.id); t.a = [9, 10, 9][i]; t.h = 1; t.e = [0, 0, 1][i]; t.aj = { ve: 1 }; });
+  }
+
   // aplicações de checklist em três momentos, com melhora
   const aplicacoes = [];
   const usar = [[mig, 'm-social', 'pr1'], [mig, 'm-emo', 'pr3'], [mig, 'm-ling', 'pr1'], [hel, 'm-ling', 'pr1'], [dav, 'm-sons', 'pr2'], [lau, 'm-escrita', 'pr2'], [lau, 'm-emo', 'pr3'], [the, 'm-hs', 'pr3'], [ali, 'm-emo', 'pr3'], [art, 'm-mo', 'pr2'], [art, 'm-ling', 'pr2'], [sof, 'm-fe', 'pr3'], [gae, 'm-social', 'pr1'], [gae, 'm-emo', 'pr3']];
@@ -269,7 +301,7 @@ function gerarDemo() {
     { id: id('f'), pac: mig.id, prof: 'pr3', data: ymd(addD(-12)), itens: ['o11', 'o14'], texto: '' },
     { id: id('f'), pac: dav.id, prof: 'pr2', data: ymd(addD(-7)), itens: ['o5'], texto: 'Figuras do /s/ estão na pasta do Davi.' }
   ];
-  return { v: 2, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, anamneses, protExt, devolutivas, planos, demo: true };
+  return { v: 3, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, crit: { pct: 80, n: 3 }, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, anamneses, protExt, devolutivas, planos, demo: true };
 }
 
 function clonarModelo(m) {
