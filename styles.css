@@ -372,3 +372,11 @@ label.f span.h{font-weight:600;color:var(--muted);font-size:13px}
 .devvivo svg.i{width:14px;height:14px;vertical-align:-2px}
 div.f>span:first-child{font-weight:800;font-size:14px;display:block;margin-bottom:6px}
 label.chip{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+
+/* gráfico de desempenho: tons da marca, mais leves */
+:root{--g-aj:#f0c75e;--g-er:#ec9b90;--g-on:#fff}
+:root[data-theme=dark]{--g-aj:#c9a043;--g-er:#b9675d;--g-on:#0d2a1b}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--g-aj:#c9a043;--g-er:#b9675d;--g-on:#0d2a1b}}
+.perf .fig{height:200px}
+@media (max-width:640px){.perf .fig{height:auto;overflow-x:auto;direction:rtl}.perf .fig svg{direction:ltr;position:static;width:640px;height:auto;display:block}}
+.ses .tag{white-space:normal}
