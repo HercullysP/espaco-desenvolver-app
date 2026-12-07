@@ -8,6 +8,7 @@ if (S.clinica && S.clinica.nome === 'Clínica Crescer') S.clinica.nome = 'Clíni
 // versão 2: anamnese, protocolos externos, devolutiva e planejamento semanal
 if ((S.v || 1) < 2) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 2; }
 // versões 3 e 4: tipo de ajuda, fases e critério; devolutiva por área ou conjunta
+if (S.v < 5) { if (S.demo) { const sg = S.sugestoes, pf = S.profs; S = gerarDemo(); if (sg) S.sugestoes = sg; S.profs.forEach(p => { const o = pf.find(x => x.id === p.id); if (o) { p.pin = o.pin; if (o.foto) p.foto = o.foto; } }); } S.v = 5; }
 if (S.v < 4) { if (S.demo) { const sg = S.sugestoes; S = gerarDemo(); if (sg) S.sugestoes = sg; } S.v = 4; }
 ['anamneses', 'protExt', 'devolutivas', 'planos'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
 if (!S.clinica.crit) S.clinica.crit = { pct: 80, n: 3 };
@@ -242,6 +243,8 @@ function alertas() {
       if (d > dias) out.push({ tipo: 'warn', pid: p.id, txt: `<b>${esc(p.nome)}</b>: reaplicar o protocolo "${esc(m.nome)}"`, sub: `Última aplicação há ${d} dias (intervalo da clínica: ${dias}).` });
     }
     for (const g of S.metas.filter(g => g.pac === p.id && g.status === 'andamento' && (g.prof === UI.me || g.area === me().area))) { const st = critStatus(g); if (st?.ok) out.push({ tipo: 'info', pid: p.id, txt: `<b>${esc(p.nome)}</b> cumpriu o critério: ${esc(g.texto)}`, sub: `${st.c.pct}% sem ajuda em ${st.c.n} sessões seguidas. Avalie passar para ${FASE_N[st.prox].toLowerCase()} no planejamento.`, ic: 'star' }); }
+    const semAss = S.sessoes.filter(s => s.pac === p.id && s.prof === UI.me && s.freq === null).length;
+    if (semAss) out.push({ tipo: 'warn', pid: p.id, txt: `<b>${esc(p.nome)}</b>: ${semAss} frequência${semAss > 1 ? 's' : ''} sem assinatura`, sub: 'Peça para o responsável assinar na próxima vez que vier. Fica na aba Evolução.' });
     const passados = S.agenda.filter(a => a.pac === p.id && a.data < t && a.status !== 'cancelado').sort((a, b) => a.data < b.data ? 1 : -1);
     if (passados.length >= 2 && passados[0].status === 'falta' && passados[1].status === 'falta') out.push({ tipo: 'bad', pid: p.id, txt: `<b>${esc(p.nome)}</b>: 2 faltas seguidas`, sub: `Vale contatar ${esc(p.responsaveis[0]?.nome || 'o responsável')}.` });
     const n = pd(p.nasc), prox = new Date(new Date().getFullYear(), n.getMonth(), n.getDate()); const dd = Math.round((prox - pd(t)) / 864e5);
@@ -632,12 +635,13 @@ function sesHtml(s) {
   ${s.fatores?.length || s.fatoresTx ? `<p class="fat">${icon('alert')}<span><b>Fatores do dia:</b> ${esc([...(s.fatores || []), s.fatoresTx].filter(Boolean).join(', '))}</span></p>` : ''}
   <p class="tx">${esc(s.texto || '')}</p>
   ${s.alvos?.length ? `<div class="mini">${s.alvos.map(a => { const tot = a.a + a.h + a.e, aj = ajTxt(a.aj); return `<span class="tag ${tot ? (a.a / tot >= .8 ? 'ok' : a.a / tot >= .5 ? 'warn' : 'bad') : ''}" ${aj ? `title="Ajudas: ${esc(AJUDAS.filter(([k]) => a.aj[k]).map(([k, n]) => `${n} ${a.aj[k]}`).join(', '))}"` : ''}>${esc(a.nome)}: ${tot ? Math.round(a.a / tot * 100) : 0}% sem ajuda (${a.a}/${tot})${aj ? ` · ${aj}` : ''}</span>`; }).join('')}</div>` : ''}
-  ${s.casa ? `<div class="casa"><b>Para casa:</b> ${esc(s.casa)}</div>` : ''}</article>`;
+  ${s.casa ? `<div class="casa"><b>Para casa:</b> ${esc(s.casa)}</div>` : ''}
+  ${s.freq ? `<div class="freq">${sigSvg(s.freq.ass)}<span class="small muted"><b>Frequência assinada</b> por ${esc(s.freq.nome)}${s.freq.parentesco ? ` (${esc(s.freq.parentesco)})` : ''}, ${fmtDY(s.freq.em.slice(0, 10))} às ${s.freq.em.slice(11, 16)}</span></div>` : s.freq === null ? `<div class="freq pend">${icon('alert')}<span class="small"><b>Falta a assinatura do responsável</b></span>${s.prof === UI.me ? `<button class="btn sm" data-a="freqAssinar" data-id="${s.id}">Colher assinatura</button>` : ''}</div>` : ''}</article>`;
 }
 function tEvolucao(p) {
   let l = S.sessoes.filter(s => s.pac === p.id).sort((a, b) => a.data < b.data ? 1 : -1);
   if (UI.evoFilter !== 'todas') l = l.filter(s => s.area === UI.evoFilter);
-  return `<div class="sec-h"><div class="chips">${[['todas', 'Todas'], ['fono', 'Fono'], ['psico', 'Psico']].map(([k, n]) => `<button class="chip ${UI.evoFilter === k ? 'on' : ''}" data-a="evoFilter" data-f="${k}">${n}</button>`).join('')}</div><button class="btn pri" data-a="registroAvulso" data-id="${p.id}">${icon('plus')}Registrar sessão</button></div>
+  return `<div class="sec-h"><div class="chips">${[['todas', 'Todas'], ['fono', 'Fono'], ['psico', 'Psico']].map(([k, n]) => `<button class="chip ${UI.evoFilter === k ? 'on' : ''}" data-a="evoFilter" data-f="${k}">${n}</button>`).join('')}</div><div class="row"><button class="btn" data-a="folhaFreq" data-id="${p.id}">${icon('file')}Folha de frequência</button><button class="btn pri" data-a="registroAvulso" data-id="${p.id}">${icon('plus')}Registrar sessão</button></div></div>
    ${painelHtml(p)}
    <h2 style="margin:22px 0 10px">Registros das sessões</h2>
    <div class="card">${l.length ? l.map(sesHtml).join('') : '<div class="empty">Nenhuma sessão registrada.</div>'}</div>`;
@@ -882,7 +886,8 @@ function abrirSessao(opts) {
     <div class="card"><h3>Participação</h3><div class="scale5">${[1, 2, 3, 4, 5].map(v => `<button data-a="sEsc" data-k="participacao" data-v="${v}">${v}</button>`).join('')}</div><div class="row sp tiny muted" style="margin-top:4px"><span>pouco engajado</span><span>muito engajado</span></div>
      <h3 style="margin-top:16px">Regulação emocional</h3><div class="scale5">${[1, 2, 3, 4, 5].map(v => `<button data-a="sEsc" data-k="regulacao" data-v="${v}">${v}</button>`).join('')}</div><div class="row sp tiny muted" style="margin-top:4px"><span>desorganizado</span><span>bem regulado</span></div></div>
     <div class="card"><h3>Evolução</h3><div class="chips" style="margin-bottom:10px">${NOTAS_RAPIDAS.map(n => `<button class="chip" data-a="sNota" data-v="${esc(n)}" style="min-height:36px;font-size:13.5px">${esc(n)}</button>`).join('')}</div><textarea id="sTexto" style="min-height:150px" placeholder="O que foi trabalhado, como a criança respondeu, observações…"></textarea></div>
-    <div class="card"><h3>Orientação para casa</h3><select id="sOri" style="margin-bottom:8px"><option value="">Escolher da biblioteca…</option>${ORIENTACOES.filter(o => o.area === area).map(o => `<option value="${o.id}">${esc(o.t)}</option>`).join('')}</select><textarea id="sCasa" placeholder="O que a família deve fazer até a próxima sessão"></textarea></div></div></div>`;
+    <div class="card"><h3>Orientação para casa</h3><select id="sOri" style="margin-bottom:8px"><option value="">Escolher da biblioteca…</option>${ORIENTACOES.filter(o => o.area === area).map(o => `<option value="${o.id}">${esc(o.t)}</option>`).join('')}</select><textarea id="sCasa" placeholder="O que a família deve fazer até a próxima sessão"></textarea></div>
+    <div class="card"><h3>Resumo para o responsável</h3><p class="small muted" style="margin:-4px 0 8px">Vai na frequência. O responsável lê e assina ao final. Se ficar em branco, usa o texto da evolução.</p><textarea id="sResumo" placeholder="Ex.: Hoje trabalhamos nomeação de figuras. Ele participou bem e pediu ajuda poucas vezes."></textarea></div></div></div>`;
   document.body.append(ov);
   $('#sTexto').addEventListener('input', e => SES.texto = e.target.value);
   $('#sCasa').addEventListener('input', e => SES.casa = e.target.value);
@@ -905,10 +910,56 @@ function sesSalvar() {
   if (!texto && !SES.alvos.some(t => t.a + t.h + t.e)) { toast('Escreva a evolução ou registre algum alvo'); $('#sTexto').focus(); return; }
   const data = SES.registro ? $('#sData').value || hoje() : hoje();
   const dur = SES.registro ? +$('#sDur').value || 45 : Math.max(1, Math.round((SES.acc + (SES.run ? Date.now() - SES.t0 : 0)) / 60000));
-  S.sessoes.push({ id: uid('s'), pac: SES.pac, prof: UI.me, data, ag: SES.ag, dur, area: SES.area, participacao: SES.participacao, regulacao: SES.regulacao, atividades: [...SES.atividades], fatores: [...SES.fatores], fatoresTx: $('#sFatTx').value.trim(), texto, casa: $('#sCasa').value.trim(), alvos: SES.alvos.filter(t => t.a + t.h + t.e).map(t => ({ nome: t.nome, meta: t.meta, a: t.a, h: t.h, e: t.e, aj: Object.fromEntries(Object.entries(t.aj).filter(([, v]) => v)) })) });
+  S.sessoes.push({ id: uid('s'), pac: SES.pac, prof: UI.me, data, ag: SES.ag, dur, area: SES.area, participacao: SES.participacao, regulacao: SES.regulacao, atividades: [...SES.atividades], fatores: [...SES.fatores], fatoresTx: $('#sFatTx').value.trim(), texto, casa: $('#sCasa').value.trim(), resumo: $('#sResumo').value.trim() || texto, freq: null, hora: SES.registro ? '' : new Date(SES.t0).toTimeString().slice(0, 5), alvos: SES.alvos.filter(t => t.a + t.h + t.e).map(t => ({ nome: t.nome, meta: t.meta, a: t.a, h: t.h, e: t.e, aj: Object.fromEntries(Object.entries(t.aj).filter(([, v]) => v)) })) });
   SES.alvos.forEach(t => { if (t.meta) { const g = S.metas.find(x => x.id === t.meta); if (g) g.progresso = t.prog; } });
   if (SES.ag) { const a = S.agenda.find(x => x.id === SES.ag); if (a) a.status = 'realizado'; }
-  save(); fecharSessao(); toast('Sessão salva na evolução'); render();
+  const sid = S.sessoes.at(-1).id;
+  save(); fecharSessao(); render(); freqModal(sid, true);
+}
+/* ---- frequência assinada pelo responsável ---- */
+const sigSvg = (p, cls = '') => `<svg class="sigimg ${cls}" viewBox="0 0 600 200" aria-label="Assinatura"><path d="${esc(p)}" fill="none" stroke="#1b2a30" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const agoraISO = () => { const d = new Date(); return `${hoje()}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const horaSes = s => s.hora || (s.ag && S.agenda.find(a => a.id === s.ag)?.hora) || '';
+let SIG = null;
+function sigInit(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#1b2a30';
+  SIG = { pts: [], w: r.width, h: r.height, g, cv }; let on = false, last = null;
+  const P = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.onpointerdown = e => { e.preventDefault(); cv.setPointerCapture?.(e.pointerId); on = true; last = P(e); SIG.pts.push([last]); cv.parentElement.classList.add('on'); };
+  cv.onpointermove = e => { if (!on) return; const q = P(e); if (Math.hypot(q[0] - last[0], q[1] - last[1]) < 2) return; g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(q[0], q[1]); g.stroke(); SIG.pts.at(-1).push(q); last = q; };
+  cv.onpointerup = cv.onpointercancel = () => { on = false; };
+}
+function sigPath() { if (!SIG) return ''; const k = 600 / SIG.w; return SIG.pts.filter(t => t.length > 2).map(t => 'M' + t.map(([x, y]) => `${Math.round(x * k)} ${Math.round(y * k)}`).join('L')).join(''); }
+function freqModal(sid, aoSalvar = false) {
+  const s = S.sessoes.find(x => x.id === sid); if (!s) return;
+  const p = pac(s.pac), pr = prof(s.prof), rs = p.responsaveis.filter(r => r.nome), h = horaSes(s);
+  modal({
+    titulo: aoSalvar ? 'Sessão salva. Agora, a frequência' : 'Frequência da sessão',
+    corpo: `<div class="freqhd">${avProf(pr, 'sm')}<div><b>${esc(p.nome)}</b><span class="small muted">${fmtD(s.data)}${h ? ', ' + h : ''} · ${s.dur} min · ${AREAS[s.area].nome}</span><span class="small muted">${esc(pr.nome)}${pr.registro ? ' · ' + esc(pr.registro) : ''}</span></div></div>
+     <label class="f">Resumo da sessão <span class="h">O responsável lê este texto antes de assinar.</span><textarea id="fqRes" style="min-height:90px">${esc(s.resumo || s.texto || '')}</textarea></label>
+     <div class="form" style="margin-top:14px"><label class="f">Quem assina<select id="fqQuem">${rs.map((r, i) => `<option value="${i}">${esc(r.nome)}${r.parentesco ? ` (${esc(r.parentesco)})` : ''}</option>`).join('')}<option value="o">Outra pessoa</option></select></label>
+     <label class="f" id="fqOutroL" ${rs.length ? 'hidden' : ''}>Nome e parentesco<input type="text" id="fqOutro" placeholder="Ex.: Ana Souza, avó"></label></div>
+     <div class="sigpad"><canvas id="fqCv" aria-label="Quadro para a assinatura do responsável"></canvas><span class="sigtip">Assine aqui com o dedo</span><span class="sigline"></span><button class="btn sm" data-a="fqLimpar" type="button">${icon('undo')}Limpar</button></div>
+     <p id="fqWarn" class="small" style="color:var(--bad);margin-top:8px"></p>`,
+    rodape: `<button class="btn" data-a="mclose" style="margin-right:auto">Assinar depois</button><button class="btn pri" data-a="fqSalvar" data-id="${sid}">${icon('check')}Confirmar assinatura</button>`
+  });
+  if (!rs.length) $('#fqQuem').value = 'o';
+  $('#fqQuem').onchange = e => { $('#fqOutroL').hidden = e.target.value !== 'o'; };
+  requestAnimationFrame(() => sigInit($('#fqCv')));
+}
+function folhaFreq(pid) {
+  const p = pac(pid), m = UI.fqMes || hoje().slice(0, 7);
+  const l = S.sessoes.filter(s => s.pac === pid && s.data.startsWith(m) && (UI.evoFilter === 'todas' || s.area === UI.evoFilter)).sort((a, b) => (a.data + horaSes(a)) < (b.data + horaSes(b)) ? -1 : 1);
+  const nm = new Date(m + '-15T12:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), ass = l.filter(s => s.freq).length;
+  modal({
+    titulo: 'Folha de frequência', wide: true,
+    corpo: `<div class="row sp" style="margin-bottom:14px"><div class="row"><button class="btn icon sm" data-a="fqMes" data-p="${pid}" data-d="-1" aria-label="Mês anterior">${icon('left')}</button><b style="min-width:150px;text-align:center">${nm}</b><button class="btn icon sm" data-a="fqMes" data-p="${pid}" data-d="1" aria-label="Próximo mês">${icon('right')}</button></div><button class="btn pri" data-a="relImprimir">${icon('print')}Imprimir / PDF</button></div>
+     <article class="report freqrep"><h1>Folha de frequência</h1><p style="color:#5b6b72;margin-bottom:12px">${esc(S.clinica.nome)} · ${nm}${UI.evoFilter !== 'todas' ? ' · ' + AREAS[UI.evoFilter].nome : ''}</p>
+      <table class="id"><tr><td>Paciente</td><td>${esc(p.nome)}</td><td>Convênio</td><td>${esc(p.convenio || '—')}</td></tr><tr><td>Responsável</td><td colspan="3">${esc(p.responsaveis.map(r => r.nome).filter(Boolean).join(', ') || '—')}</td></tr></table>
+      ${l.length ? `<table class="fq"><thead><tr><th>Data</th><th>Profissional</th><th>Resumo da sessão</th><th>Assinatura do responsável</th></tr></thead><tbody>${l.map(s => { const pr = prof(s.prof), h = horaSes(s); return `<tr><td><b>${fmtDY(s.data).slice(0, 5)}</b><br><span class="muted">${h || ''}${h ? ' · ' : ''}${s.dur} min</span></td><td>${esc(pr.nome)}<br><span class="muted">${AREAS[s.area].curto}</span></td><td>${esc(s.freq?.resumo || s.resumo || s.texto || '')}</td><td class="as">${s.freq ? `${sigSvg(s.freq.ass)}<span class="muted">${esc(s.freq.nome)}${s.freq.parentesco ? ` (${esc(s.freq.parentesco)})` : ''}</span>` : `<span class="pend">Falta assinar</span>${pr.id === UI.me ? `<button class="btn sm noprint" data-a="freqAssinar" data-id="${s.id}">Colher assinatura</button>` : ''}`}</td></tr>`; }).join('')}</tbody></table>
+      <p style="margin-top:12px">${l.length} sess${l.length > 1 ? 'ões' : 'ão'} no mês, ${ass} assinada${ass === 1 ? '' : 's'}.</p><div class="row" style="justify-content:space-around;gap:20px">${[...new Set(l.map(s => s.prof))].map(prof).map(x => `<div class="sig"><i></i><b>${esc(x.nome)}</b><span>${esc(AREAS[x.area].nome)}${x.registro ? ' · ' + esc(x.registro) : ''}</span></div>`).join('')}</div>` : '<p style="margin-top:16px">Nenhuma sessão registrada neste mês.</p>'}</article>`
+  });
 }
 function fecharSessao() { vozParar(); clearInterval(tmI); SES = null; $('#ov')?.remove(); fecharModal(); }
 
@@ -1112,6 +1163,20 @@ const A = {
   sessao: d => abrirSessao({ ag: d.ag }),
   sessaoPac: d => { const a = S.agenda.find(x => x.pac === d.id && x.prof === UI.me && tipoAg(x) === 'sessao' && x.data === hoje() && ['agendado', 'confirmado'].includes(x.status)); abrirSessao(a ? { ag: a.id } : { pac: d.id }); },
   registroAvulso: d => abrirSessao({ pac: d.id, registro: true }),
+  freqAssinar: d => freqModal(d.id),
+  folhaFreq: d => { UI.fqMes = hoje().slice(0, 7); folhaFreq(d.id); },
+  fqMes: d => { const [y, m] = (UI.fqMes || hoje().slice(0, 7)).split('-').map(Number), n = new Date(y, m - 1 + +d.d, 1); UI.fqMes = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`; folhaFreq(d.p); },
+  fqLimpar: () => { const cv = $('#fqCv'); if (!cv) return; cv.parentElement.classList.remove('on'); sigInit(cv); },
+  fqSalvar: d => {
+    const s = S.sessoes.find(x => x.id === d.id), p = pac(s.pac), w = $('#fqWarn'), q = $('#fqQuem').value, ass = sigPath();
+    let nome, parentesco = '';
+    if (q === 'o') { nome = $('#fqOutro').value.trim(); if (!nome) { w.textContent = 'Escreva o nome de quem está assinando.'; $('#fqOutro').focus(); return; } }
+    else { const r = p.responsaveis.filter(r => r.nome)[+q]; nome = r.nome; parentesco = r.parentesco || ''; }
+    if (!ass) { w.textContent = 'Falta a assinatura. Peça para o responsável assinar no quadro.'; return; }
+    const resumo = $('#fqRes').value.trim();
+    s.resumo = resumo; s.freq = { resumo, nome, parentesco, ass, em: agoraISO() };
+    save(); fecharModal(); toast('Frequência assinada'); render();
+  },
   tmToggle: () => { if (SES.run) { SES.acc += Date.now() - SES.t0; SES.run = false; $('#tmb').innerHTML = `${icon('play')}Continuar`; } else { SES.t0 = Date.now(); SES.run = true; $('#tmb').innerHTML = `${icon('pause')}Pausar`; } tick(); },
   cnt: d => { const t = SES.alvos[+d.i]; t[d.k]++; if (d.j) t.aj[d.j] = (t.aj[d.j] || 0) + 1; t.hist.push(d.j ? 'h:' + d.j : d.k); updAlvo(+d.i); },
   undo: d => { const t = SES.alvos[+d.i], k = t.hist.pop(); if (!k) return; if (k.startsWith('h:')) { t.h--; t.aj[k.slice(2)]--; } else t[k]--; updAlvo(+d.i); },

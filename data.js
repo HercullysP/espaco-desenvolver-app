@@ -305,7 +305,17 @@ function gerarDemo() {
     { id: id('f'), pac: mig.id, prof: 'pr3', data: ymd(addD(-12)), itens: ['o11', 'o14'], texto: '' },
     { id: id('f'), pac: dav.id, prof: 'pr2', data: ymd(addD(-7)), itens: ['o5'], texto: 'Figuras do /s/ estão na pasta do Davi.' }
   ];
-  return { v: 4, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, crit: { pct: 80, n: 3 }, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, anamneses, protExt, devolutivas, planos, demo: true };
+  // frequência: o responsável assina cada sessão; as mais recentes de alguns pacientes ficam pendentes
+  const assin = () => { let x = 30 + rnd() * 30, y = 120, p = `M${x | 0} ${y}`; const n = 6 + (rnd() * 4 | 0); for (let i = 0; i < n; i++) { const nx = x + 40 + rnd() * 30, ny = 80 + rnd() * 70; p += ` C${(x + 15) | 0} ${(y - 60 - rnd() * 30) | 0} ${(nx - 15) | 0} ${(ny + 50 + rnd() * 20) | 0} ${nx | 0} ${ny | 0}`; x = nx; y = ny; } return p + ` M40 ${150 + (rnd() * 10 | 0)} L${(x - 20) | 0} ${140 + (rnd() * 10 | 0)}`; };
+  const pendF = new Set(pacientes.filter((p, i) => i % 3 === 0).map(p => p.id));
+  const sigs = {};
+  sessoes.sort((a, b) => a.data < b.data ? -1 : 1).forEach(s => {
+    const p = pacientes.find(x => x.id === s.pac), r = p.responsaveis[0], ag = agenda.find(a => a.id === s.ag);
+    s.resumo = s.texto;
+    s.freq = { resumo: s.texto, nome: r.nome, parentesco: r.parentesco, ass: sigs[p.id] || (sigs[p.id] = assin()), em: `${s.data}T${ag ? ag.hora : '10:00'}` };
+  });
+  pacientes.filter(p => pendF.has(p.id)).forEach(p => { const l = sessoes.filter(s => s.pac === p.id); if (l.length) l.at(-1).freq = null; });
+  return { v: 5, clinica: { nome: 'Clínica Espaço Desenvolver', reavaliacaoDias: 90, crit: { pct: 80, n: 3 }, salas: ['Sala 1', 'Sala 2', 'Sala 3'] }, profs, pacientes, agenda, sessoes, modelos, aplicacoes, metas, equipe, familia, anamneses, protExt, devolutivas, planos, demo: true };
 }
 
 function clonarModelo(m) {
